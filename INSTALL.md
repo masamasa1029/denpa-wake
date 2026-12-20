@@ -76,3 +76,8 @@ cat /sys/class/rtc/rtc0/wakealarm
 docker compose down
 sudo rtcwake -m disable   # 仕込み済みのアラームがあれば消す
 ```
+
+補足 (2026-12-20 denpa-host実測): denpaの compose.override.yml で
+ports を `127.0.0.1:3000:3000` に絞っていると、LAN側IPでは届かず、
+127.0.0.1 では TRUSTED_NETWORKS に無いため401になる。
+ports の上書きを外して既定 (3000:3000) に戻すとLAN側IPで届く。
