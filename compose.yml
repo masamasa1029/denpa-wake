@@ -1,0 +1,34 @@
+# denpa-wake: denpaの次の予約に合わせてRTCアラームで起こすための小さなWeb画面。
+# denpa本体のcomposeとは分けて、別プロジェクトとして立てる。
+#
+# ホストへの口は3つだけ:
+#   - /dev/rtc0          : RTCアラームを仕込むため
+#   - /sys/class/rtc     : 仕込んだアラームを読み戻して照合するため (読み取り専用)
+#   - D-Busソケット      : systemdに電源オフを頼むため
+# ネットワークはhostにして、denpaへLAN側IPで届き、視聴接続も見えるようにする。
+services:
+  denpa-wake:
+    build: .
+    container_name: denpa-wake
+    restart: unless-stopped
+    network_mode: host
+    devices:
+      - /dev/rtc0:/dev/rtc0
+    volumes:
+      - denpa-wake-state:/data
+      - /sys/class/rtc:/sys/class/rtc:ro
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+    environment:
+      PORT: "8317"
+      # denpaの認証は信頼ネットワーク + 許可ホスト名で判定するため、
+      # 同じ機械でも 127.0.0.1 では401になることがある。LAN側IPを指定する。
+      DENPA_BASE_URL: ${DENPA_BASE_URL:-http://192.168.1.11:3000}
+      DENPA_WAKE_STATE: /data/state.json
+      # 既定はdry-run (電源操作を記録するだけ)。本番は .env で DRY_RUN=0 にする。
+      DRY_RUN: ${DRY_RUN:-1}
+      RTC_TEST: ${RTC_TEST:-0}
+      MOCK_RESERVATION: ${MOCK_RESERVATION:-0}
+      MOCK_START_MINUTES: ${MOCK_START_MINUTES:-}
+
+volumes:
+  denpa-wake-state:

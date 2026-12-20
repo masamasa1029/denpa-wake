@@ -1,0 +1,78 @@
+# denpa-wake 導入手順
+
+Dockerで立てる。denpa本体のcomposeとは分けた別プロジェクト。
+既定はdry-run (電源操作を記録するだけ) で、`.env` の `DRY_RUN=0` で本番になる。
+
+## 開発機1での試験 (2026-12-20時点の想定)
+
+開発機1にはチューナーが無く予約も作れないので、ここでは
+「denpa実データに繋がること」と「コンテナ内からRTCアラームを読み書きできること」
+までを確認する。電源オフの実地確認はdenpa-hostの通し試験で行う。
+
+```sh
+cd /srv/mio-masa/work/denpa-wake
+cp .env.example .env
+docker compose up -d --build
+docker compose logs
+curl -s http://127.0.0.1:8317/api/status
+```
+
+期待表示: `"source":"denpa"`、`"reservation":null`、`"dryRun":true`。
+ブラウザで `http://192.168.1.11:8317/` を開くと画面も確認できる。
+
+RTCアラームの読み書き試験 (電源は切らない。仕込んで読み戻してすぐ消す):
+
+```sh
+# .env を DRY_RUN=0 / RTC_TEST=1 に変えてから
+docker compose up -d
+curl -s -X POST http://127.0.0.1:8317/api/rtc-test
+cat /sys/class/rtc/rtc0/wakealarm
+```
+
+期待表示: 「RTCアラームの仕込みと取り消しに成功」。
+`wakealarm` は空か0に戻っていること。
+エラーが出たらそこで止めて、`docker compose logs` と合わせて共有する。
+
+試験が終わったら `.env` を `DRY_RUN=1` / `RTC_TEST=0` に戻して
+`docker compose up -d` し直す。
+
+## denpa-hostへの導入
+
+1. このフォルダをdenpa-hostへ置く (git clone か scp)。
+2. `.env` を作る。
+
+   ```sh
+   cp .env.example .env
+   # DENPA_BASE_URL=http://192.168.1.10:3000 に変える。DRY_RUN=1 のまま。
+   docker compose up -d --build
+   curl -s http://127.0.0.1:8317/api/status
+   ```
+
+   期待表示: 次の予約がdenpa画面の表示と一致すること。
+   合わなければそこで止める (予約の読み取りが未検証のため)。
+
+3. 開発機1と同じ手順でRTCアラームの読み書き試験をする。
+4. `.env` を `DRY_RUN=0` / `RTC_TEST=0` にして `docker compose up -d`。
+5. 通し試験: 30分ほど先の無害な番組を予約し、画面
+   `http://192.168.1.10:8317/` のボタンを押す。
+   - 電源が切れること
+   - 開始10分前に起きて、録画できること
+   - 録画とエンコードが終わって15分ほどで自動で電源が切れること
+     (次の予約があれば、その起動予約も仕込まれていること)
+   - 手動で起こした回は、20分待っても電源が切れないこと
+
+## 使い方
+
+録画予約を入れたら `http://192.168.1.10:8317/` を開いて
+「起動予約して電源オフ」を押す。あとは予約が尽きるまで連鎖する。
+取り消しは同じ画面の「起動予約を取り消す」。
+
+注意: 画面には認証が無い。LAN内からなら誰でも電源を切れる。
+気になる場合はPINを付ける改修をする。
+
+## 戻し方
+
+```sh
+docker compose down
+sudo rtcwake -m disable   # 仕込み済みのアラームがあれば消す
+```

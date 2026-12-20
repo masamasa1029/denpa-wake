@@ -1,34 +1,48 @@
 /**
- * denpa-wake 仮版サーバー
+ * denpa-wake サーバー
  *
  * 用語ガイド:
  *   denpa        : テレビ録画サーバー (danything/denpa)。予約と録画を持つ。
  *   RTCアラーム  : マザーボードの時計に仕込む起動予約。電源オフ (S5) からでも
  *                  時刻になると電源が入る。Linuxでは rtcwake コマンドで仕込む。
- *   起動予約     : 次の録画予約の開始10分前にRTCアラームを仕込むこと。
- *   仮データ     : denpaに繋がらないときに画面確認用に出すサンプル予約。
+ *   起動予約     : 次の録画予約の開始前にRTCアラームを仕込むこと。
+ *   仮データ     : 画面確認用のサンプル予約。明示的に有効化したときだけ使う。
  *   dry-run      : 実際に電源操作をせず、やるはずだった内容だけ記録する方式。
+ *                  既定はdry-runで、DRY_RUN=0 を明示したときだけ本番動作になる。
  *
- * できること (仮版):
+ * できること:
  *   - denpaのAPIから次の録画予約を探してWeb画面に出す
- *   - ボタンで起動予約を仕込む (仮版はdry-runで、電源は落とさない)
- *   - RTCで起きた回かどうかと、自動電源オフしてよいかの判定材料を出す
+ *   - ボタンで起動予約を仕込んで電源オフする (dry-run時は記録だけ)
+ *   - RTCで起きた回だけ、録画・エンコード・視聴が終わって次の予約まで
+ *     間があるときに自動で電源オフする。次回分も仕込むので連鎖する。
+ *     手動で起こした回は落とさない。
  *
  * 環境変数:
- *   PORT             : 待ち受けポート (既定 8317)
- *   DENPA_BASE_URL   : denpaのURL (既定 http://127.0.0.1:3000)
- *   DENPA_WAKE_STATE : 状態ファイルの置き場 (既定 ./state.json)
- *   MOCK_RESERVATION : 1なら常に仮データを使う
+ *   PORT               : 待ち受けポート (既定 8317)
+ *   DENPA_BASE_URL     : denpaのURL。認証の都合でLAN側IPが要ることがある
+ *   DENPA_WAKE_STATE   : 状態ファイルの置き場 (既定 ./state.json)
+ *   DRY_RUN            : 0のときだけ実際に電源操作する (既定はdry-run)
+ *   MOCK_RESERVATION   : 1なら常に仮データを使う
+ *   MOCK_START_MINUTES : 仮データの予約開始までの分数 (既定は明日の23:00)
+ *   RTC_TEST           : 1ならRTCアラームの読み書き試験用APIを有効にする
+ *   WAKE_LEAD_MINUTES  : 予約開始の何分前に起こすか (既定 10)
+ *   IDLE_GRACE_MINUTES : 自動電源オフ前の猶予 (既定 15)
+ *   NEXT_GAP_MINUTES   : 次の予約がこの分数未満なら落とさない (既定 70)
  */
 
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
 
 const listenPort = Number(process.env.PORT ?? "8317");
 const denpaBaseUrl = (process.env.DENPA_BASE_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
 const stateFilePath = process.env.DENPA_WAKE_STATE ?? "./state.json";
+const dryRun = process.env.DRY_RUN !== "0";
 const useMockReservation = process.env.MOCK_RESERVATION === "1";
+const rtcTestEnabled = process.env.RTC_TEST === "1";
+const wakeLeadMinutes = Number(process.env.WAKE_LEAD_MINUTES ?? "10");
+const idleGraceMinutes = Number(process.env.IDLE_GRACE_MINUTES ?? "15");
+const nextGapMinutes = Number(process.env.NEXT_GAP_MINUTES ?? "70");
 
 /** 録画予約1件分。時刻はUNIXミリ秒。 */
 interface Reservation {
@@ -44,6 +58,8 @@ interface WakeState {
   wakeAtMs: number;
   armedAtMs: number;
   dryRun: boolean;
+  /** 自動電源オフ条件が揃い始めた時刻。猶予の計測用。 */
+  idleSinceMs?: number;
 }
 
 /** denpaの番組表APIの応答のうち、ここで使う部分だけ。 */
@@ -59,11 +75,11 @@ interface DenpaProgramsResponse {
   }>;
 }
 
-/** denpaの録画一覧APIの応答のうち、ここで使う部分だけ。 */
-interface DenpaRecording {
-  name: string;
-  recording: boolean;
-  endAt: number;
+/** denpaの状態API (/api/health) の応答のうち、ここで使う部分だけ。 */
+interface DenpaHealth {
+  ok: boolean;
+  recording: number;
+  encoding: number;
 }
 
 /**
@@ -122,22 +138,33 @@ async function findNextReservationFromDenpa(): Promise<Reservation | null> {
 }
 
 /**
- * 画面確認用の仮予約。明日の23:00開始の番組を想定する。
+ * 画面確認用の仮予約。既定は明日の23:00開始。
+ * MOCK_START_MINUTES を指定すると「今からその分数後」開始になる
+ * (電源オフとRTC起動の通し試験用)。
  */
 function makeMockReservation(): Reservation {
-  const start = new Date();
-  start.setDate(start.getDate() + 1);
-  start.setHours(23, 0, 0, 0);
+  const mockStartMinutes = process.env.MOCK_START_MINUTES;
+  let startMs: number;
+  if (mockStartMinutes !== undefined && mockStartMinutes !== "") {
+    startMs = Date.now() + Number(mockStartMinutes) * 60 * 1000;
+  } else {
+    const start = new Date();
+    start.setDate(start.getDate() + 1);
+    start.setHours(23, 0, 0, 0);
+    startMs = start.getTime();
+  }
   return {
     programName: "仮データの番組 第1話",
     serviceName: "仮テレビ",
-    startAtMs: start.getTime(),
-    endAtMs: start.getTime() + 30 * 60 * 1000,
+    startAtMs: startMs,
+    endAtMs: startMs + 30 * 60 * 1000,
   };
 }
 
 /**
  * 次の予約と、その取得元 (denpa実データか仮データか) を返す。
+ * denpaに繋がらないときは仮データへ逃げず、予約なし + エラーとして返す。
+ * 仮の予約で本当に電源を落とす事故を防ぐため。
  */
 async function getNextReservation(): Promise<{
   reservation: Reservation | null;
@@ -152,41 +179,54 @@ async function getNextReservation(): Promise<{
     return { reservation, source: "denpa", denpaError: null };
   } catch (error) {
     return {
-      reservation: makeMockReservation(),
-      source: "mock",
+      reservation: null,
+      source: "denpa",
       denpaError: error instanceof Error ? error.message : String(error),
     };
   }
 }
 
 /**
- * いま録画中かどうかをdenpaに聞く。繋がらなければ null (不明)。
+ * denpaの録画・エンコード件数を聞く。繋がらなければ null (不明)。
  */
-async function isRecordingNow(): Promise<boolean | null> {
-  if (useMockReservation) return false;
+async function getDenpaHealth(): Promise<DenpaHealth | null> {
+  if (useMockReservation) return { ok: true, recording: 0, encoding: 0 };
   try {
-    const recordings = (await fetchDenpaJson("/api/recordings?limit=20")) as DenpaRecording[];
-    return recordings.some((recording) => recording.recording);
+    return (await fetchDenpaJson("/api/health")) as DenpaHealth;
   } catch {
     return null;
   }
 }
 
 /**
- * ffmpegが動いているか (エンコード中か) をホスト側で見る。
- * denpaのエンコードはコンテナ内のffmpegだが、ホストのプロセス一覧には見える。
+ * denpaへの視聴接続があるかを見る。
+ * ホストのネットワーク名前空間で動く前提で、3000番への確立済み接続のうち
+ * 自分自身以外からのものを数える。判定できなければ null (不明)。
  */
-function isFfmpegRunning(): boolean {
+function countViewerConnections(): number | null {
   try {
-    execFileSync("pgrep", ["-x", "ffmpeg"], { stdio: "ignore" });
-    return true;
+    const output = execFileSync(
+      "ss",
+      ["-tn", "state", "established", "( sport = :3000 )"],
+      { encoding: "utf8" },
+    );
+    let count = 0;
+    for (const line of output.split("\n").slice(1)) {
+      const columns = line.trim().split(/\s+/);
+      if (columns.length < 5) continue;
+      const peerAddress = columns[4];
+      if (peerAddress.startsWith("127.") || peerAddress.startsWith("[::1]")) continue;
+      count++;
+    }
+    return count;
   } catch {
-    return false;
+    return null;
   }
 }
 
 /**
  * この機械が起動した時刻 (UNIXミリ秒) を /proc/stat の btime から読む。
+ * コンテナ内でもホストの起動時刻が入っている。
  */
 function readBootTimeMs(): number | null {
   try {
@@ -210,6 +250,16 @@ function readWakeState(): WakeState | null {
   }
 }
 
+/** 起動予約の記録を保存する。 */
+function writeWakeState(state: WakeState): void {
+  writeFileSync(stateFilePath, JSON.stringify(state, null, 2));
+}
+
+/** 起動予約の記録を消す。 */
+function clearWakeState(): void {
+  rmSync(stateFilePath, { force: true });
+}
+
 /**
  * 今回の起動がRTCアラームによるものかを判定する。
  * 起動時刻が仕込んだ起床予定の前後15分以内ならRTC起動とみなす。
@@ -223,12 +273,82 @@ function wasWokenByRtc(state: WakeState | null): boolean {
 }
 
 /**
- * 起動予約を仕込む。仮版はdry-runで、実際に実行するはずのコマンドを記録するだけ。
- * 本番ではここで `sudo rtcwake -m no -t <起床時刻のUNIX秒>` を実行してから
- * `systemctl poweroff` する想定。
+ * RTCアラームを仕込む。dry-run時は実行せず記録だけ。
+ * 仕込んだあと /sys/class/rtc/rtc0/wakealarm を読み戻して照合する
+ * (読めない環境では照合を省略する)。
+ */
+function setRtcAlarm(wakeAtMs: number): void {
+  const wakeAtSeconds = Math.floor(wakeAtMs / 1000);
+  if (dryRun) {
+    console.log(`[dry-run] rtcwake -m no -t ${wakeAtSeconds} を実行するはずだった`);
+    return;
+  }
+  execFileSync("rtcwake", ["-m", "no", "-t", String(wakeAtSeconds)], {
+    stdio: "pipe",
+  });
+  try {
+    const readBack = Number(
+      readFileSync("/sys/class/rtc/rtc0/wakealarm", "utf8").trim(),
+    );
+    if (readBack !== wakeAtSeconds) {
+      throw new Error(
+        `RTCアラームの読み戻しが合わない (仕込み ${wakeAtSeconds} / 読み戻し ${readBack})`,
+      );
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("読み戻し")) throw error;
+    console.log("wakealarm を読めなかったので照合は省略した");
+  }
+  console.log(`RTCアラームを仕込んだ: ${formatJst(wakeAtMs)} 起床予定`);
+}
+
+/** RTCアラームを取り消す。dry-run時は記録だけ。 */
+function clearRtcAlarm(): void {
+  if (dryRun) {
+    console.log("[dry-run] rtcwake -m disable を実行するはずだった");
+    return;
+  }
+  execFileSync("rtcwake", ["-m", "disable"], { stdio: "pipe" });
+  console.log("RTCアラームを取り消した");
+}
+
+/**
+ * ホストの電源を切る。コンテナ内からは、ホストのD-Bus経由で
+ * systemd (logind) に電源オフを頼む。dry-run時は記録だけ。
+ * 応答を返してから切れるよう、少し遅らせて実行する。
+ */
+function poweroffHost(reason: string): void {
+  if (dryRun) {
+    console.log(`[dry-run] 電源オフするはずだった (${reason})`);
+    return;
+  }
+  console.log(`電源オフする (${reason})`);
+  setTimeout(() => {
+    execFile(
+      "dbus-send",
+      [
+        "--system",
+        "--print-reply",
+        "--dest=org.freedesktop.login1",
+        "/org/freedesktop/login1",
+        "org.freedesktop.login1.Manager.PowerOff",
+        "boolean:false",
+      ],
+      (error, stdout, stderr) => {
+        if (error) {
+          console.error(`電源オフに失敗した: ${stderr || error.message}`);
+        }
+      },
+    );
+  }, 3000);
+}
+
+/**
+ * 起動予約を仕込む。記録を残してからRTCアラームを入れる。
+ * 電源オフは呼び出し側が決める (手動ボタンは落とす、連鎖の仕込みも落とす)。
  */
 function armWakeAlarm(reservation: Reservation): WakeState {
-  const wakeAtMs = reservation.startAtMs - 10 * 60 * 1000;
+  const wakeAtMs = reservation.startAtMs - wakeLeadMinutes * 60 * 1000;
   if (wakeAtMs <= Date.now() + 2 * 60 * 1000) {
     throw new Error("予約開始が近すぎて、起動予約を仕込む意味がない");
   }
@@ -236,39 +356,89 @@ function armWakeAlarm(reservation: Reservation): WakeState {
     reservation,
     wakeAtMs,
     armedAtMs: Date.now(),
-    dryRun: true,
+    dryRun,
   };
-  writeFileSync(stateFilePath, JSON.stringify(state, null, 2));
-  const wakeAtSeconds = Math.floor(wakeAtMs / 1000);
-  console.log(
-    `[dry-run] sudo rtcwake -m no -t ${wakeAtSeconds} を実行して電源オフするはずだった`,
-  );
+  setRtcAlarm(wakeAtMs);
+  writeWakeState(state);
   return state;
 }
 
 /**
  * 自動電源オフしてよいかの判定材料を集める。
- * 本番ではsystemd timerから5分ごとに同じ判定をして、条件が揃ったら
- * 次の起動予約を仕込んでから電源オフする。
+ * 条件: RTC起動の回である / 録画・エンコード中でない / 視聴接続がない /
+ * 次の予約まで十分に間がある。分からないものは「落とさない」側に倒す。
  */
 async function checkIdleForPoweroff(): Promise<{
   canPoweroff: boolean;
   reasons: string[];
+  nextReservation: Reservation | null;
 }> {
   const reasons: string[] = [];
   const state = readWakeState();
   if (!wasWokenByRtc(state)) {
     reasons.push("RTCで起きた回ではないので自動電源オフしない");
   }
-  const recording = await isRecordingNow();
-  if (recording === true) reasons.push("録画中");
-  if (recording === null) reasons.push("denpaに繋がらず録画中か分からない");
-  if (isFfmpegRunning()) reasons.push("ffmpegが動いている (エンコード中かも)");
-  const { reservation } = await getNextReservation();
-  if (reservation !== null && reservation.startAtMs - Date.now() < 60 * 60 * 1000) {
-    reasons.push("次の予約まで1時間未満");
+  const health = await getDenpaHealth();
+  if (health === null) {
+    reasons.push("denpaに繋がらず録画・エンコード中か分からない");
+  } else {
+    if (health.recording > 0) reasons.push(`録画中 (${health.recording}件)`);
+    if (health.encoding > 0) reasons.push(`エンコード中 (${health.encoding}件)`);
   }
-  return { canPoweroff: reasons.length === 0, reasons };
+  const viewers = countViewerConnections();
+  if (viewers === null) {
+    reasons.push("視聴接続を確認できない");
+  } else if (viewers > 0) {
+    reasons.push(`視聴接続がある (${viewers}件)`);
+  }
+  const { reservation, denpaError } = await getNextReservation();
+  if (denpaError !== null) {
+    reasons.push("denpaに繋がらず次の予約が分からない");
+  } else if (
+    reservation !== null &&
+    reservation.startAtMs - Date.now() < nextGapMinutes * 60 * 1000
+  ) {
+    reasons.push(`次の予約まで${nextGapMinutes}分未満`);
+  }
+  return { canPoweroff: reasons.length === 0, reasons, nextReservation: reservation };
+}
+
+/**
+ * 見張りの1回分。5分ごとに呼ばれる。
+ * 条件が揃ったら猶予の計測を始め、猶予を過ぎても揃っていたら
+ * 次の起動予約を仕込んでから電源オフする。
+ */
+async function runIdleWatcherOnce(): Promise<void> {
+  const state = readWakeState();
+  if (!wasWokenByRtc(state)) return;
+  const { canPoweroff, reasons, nextReservation } = await checkIdleForPoweroff();
+  if (!canPoweroff) {
+    if (state !== null && state.idleSinceMs !== undefined) {
+      delete state.idleSinceMs;
+      writeWakeState(state);
+    }
+    console.log(`自動電源オフは見送り: ${reasons.join(" / ")}`);
+    return;
+  }
+  const nowMs = Date.now();
+  if (state !== null && state.idleSinceMs === undefined) {
+    state.idleSinceMs = nowMs;
+    writeWakeState(state);
+    console.log(`自動電源オフの猶予を開始した (${idleGraceMinutes}分)`);
+    return;
+  }
+  const idleSinceMs = state?.idleSinceMs ?? nowMs;
+  if (nowMs - idleSinceMs < idleGraceMinutes * 60 * 1000) {
+    console.log("自動電源オフの猶予中");
+    return;
+  }
+  if (nextReservation !== null) {
+    armWakeAlarm(nextReservation);
+    poweroffHost("録画が終わり、次の起動予約を仕込んだ");
+  } else {
+    clearWakeState();
+    poweroffHost("録画が終わり、次の予約もない");
+  }
 }
 
 /** 画面に時刻を日本時間で出すための整形。 */
@@ -283,51 +453,70 @@ function formatJst(ms: number): string {
   }).format(new Date(ms));
 }
 
-/** Web画面のHTML。ボタン1つと状態表示だけの最小構成。 */
+/** Web画面のHTML。ボタンと状態表示だけの最小構成。 */
 function renderPage(): string {
+  const modeBadge = dryRun ? "dry-run" : "本番";
+  const modeNote = dryRun
+    ? "dry-runでは実際に電源は落ちません。仕込むはずだった内容を記録するだけです。"
+    : "ボタンを押すと起動予約を仕込んで、実際に電源を切ります。";
   return `<!doctype html>
 <html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>denpa-wake 仮版</title>
+<title>denpa-wake</title>
 <style>
   body { font-family: sans-serif; margin: 2rem auto; max-width: 34rem; padding: 0 1rem; }
   .card { border: 1px solid #ccc; border-radius: 12px; padding: 1.2rem; }
-  .badge { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 999px; background: #ffe9a8; font-size: 0.85rem; }
-  button { font-size: 1.1rem; padding: 0.8rem 1.4rem; border-radius: 10px; border: 0; background: #2563eb; color: #fff; cursor: pointer; }
+  .badge { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 999px; background: ${dryRun ? "#ffe9a8" : "#c8f0c8"}; font-size: 0.85rem; }
+  button { font-size: 1.1rem; padding: 0.8rem 1.4rem; border-radius: 10px; border: 0; background: #2563eb; color: #fff; cursor: pointer; margin-right: 0.6rem; }
+  button.secondary { background: #eee; color: #333; font-size: 0.95rem; padding: 0.6rem 1rem; }
   button:disabled { background: #999; }
   .muted { color: #666; font-size: 0.9rem; }
 </style>
 </head>
 <body>
-<h1>denpa-wake <span class="badge">仮版・dry-run</span></h1>
+<h1>denpa-wake <span class="badge">${modeBadge}</span></h1>
 <div class="card" id="status">読み込み中…</div>
-<p><button id="arm" disabled>起動予約して電源オフ</button></p>
-<p class="muted">仮版では実際に電源は落ちません。仕込むはずだった内容を記録するだけです。</p>
+<p>
+  <button id="arm" disabled>起動予約して電源オフ</button>
+  <button id="disarm" class="secondary">起動予約を取り消す</button>
+</p>
+<p class="muted">${modeNote}</p>
 <script>
 async function refresh() {
   const response = await fetch("/api/status");
   const data = await response.json();
   const box = document.getElementById("status");
   const button = document.getElementById("arm");
+  let html = "";
   if (!data.reservation) {
-    box.innerHTML = "次の録画予約が見つかりませんでした。";
+    html += "<p>次の録画予約が見つかりませんでした。</p>";
     button.disabled = true;
-    return;
+  } else {
+    html +=
+      "<p>次の予約: <strong>" + data.reservation.programName + "</strong></p>" +
+      "<p>" + data.reservation.serviceName + " / " + data.reservation.startText + " 開始</p>" +
+      "<p>起動予約: " + data.wakeText + " に起きるよう仕込みます</p>";
+    button.disabled = false;
   }
-  box.innerHTML =
-    "<p>次の予約: <strong>" + data.reservation.programName + "</strong></p>" +
-    "<p>" + data.reservation.serviceName + " / " + data.reservation.startText + " 開始</p>" +
-    "<p>起動予約: " + data.wakeText + " に起きるよう仕込みます</p>" +
-    "<p class='muted'>取得元: " + (data.source === "denpa" ? "denpa実データ" : "仮データ") +
-    (data.denpaError ? "（denpaに繋がらない: " + data.denpaError + "）" : "") + "</p>" +
-    (data.armed ? "<p>仕込み済み: " + data.armed.wakeText + " 起床予定</p>" : "");
-  button.disabled = false;
+  html += "<p class='muted'>取得元: " + (data.source === "denpa" ? "denpa実データ" : "仮データ") +
+    (data.denpaError ? "（denpaに繋がらない: " + data.denpaError + "）" : "") + "</p>";
+  if (data.armed) {
+    html += "<p>仕込み済み: " + data.armed.wakeText + " 起床予定</p>";
+  }
+  box.innerHTML = html;
 }
 document.getElementById("arm").addEventListener("click", async () => {
-  if (!confirm("起動予約を仕込んで電源オフしますか？（仮版はdry-runです）")) return;
+  if (!confirm("起動予約を仕込んで電源オフしますか？")) return;
   const response = await fetch("/api/arm", { method: "POST" });
+  const data = await response.json();
+  alert(data.message);
+  refresh();
+});
+document.getElementById("disarm").addEventListener("click", async () => {
+  if (!confirm("起動予約を取り消しますか？")) return;
+  const response = await fetch("/api/disarm", { method: "POST" });
   const data = await response.json();
   alert(data.message);
   refresh();
@@ -360,9 +549,12 @@ const server = createServer(async (request, response) => {
             ? null
             : { ...reservation, startText: formatJst(reservation.startAtMs) },
         wakeText:
-          reservation === null ? null : formatJst(reservation.startAtMs - 10 * 60 * 1000),
+          reservation === null
+            ? null
+            : formatJst(reservation.startAtMs - wakeLeadMinutes * 60 * 1000),
         source,
         denpaError,
+        dryRun,
         armed:
           state === null
             ? null
@@ -372,20 +564,64 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (request.method === "POST" && request.url === "/api/arm") {
-      const { reservation, source } = await getNextReservation();
+      const health = await getDenpaHealth();
+      if (health !== null && (health.recording > 0 || health.encoding > 0)) {
+        sendJson(response, 409, {
+          message: `録画・エンコード中なので電源は切れません (録画${health.recording}件・エンコード${health.encoding}件)`,
+        });
+        return;
+      }
+      const { reservation, source, denpaError } = await getNextReservation();
       if (reservation === null) {
-        sendJson(response, 400, { message: "次の録画予約が無いので仕込めません" });
+        sendJson(response, 400, {
+          message: denpaError
+            ? `denpaに繋がらないので仕込めません: ${denpaError}`
+            : "次の録画予約が無いので仕込めません",
+        });
         return;
       }
       const state = armWakeAlarm(reservation);
       sendJson(response, 200, {
-        message: `${formatJst(state.wakeAtMs)} に起きるよう起動予約を仕込みました（仮版dry-run・取得元: ${source === "denpa" ? "denpa実データ" : "仮データ"}）`,
+        message:
+          `${formatJst(state.wakeAtMs)} に起きるよう起動予約を仕込みました` +
+          (dryRun ? "（dry-runなので電源は落ちません）" : "。電源を切ります") +
+          `（取得元: ${source === "denpa" ? "denpa実データ" : "仮データ"}）`,
         wakeAtMs: state.wakeAtMs,
+      });
+      poweroffHost("手動ボタンで起動予約を仕込んだ");
+      return;
+    }
+    if (request.method === "POST" && request.url === "/api/disarm") {
+      clearRtcAlarm();
+      clearWakeState();
+      sendJson(response, 200, {
+        message: dryRun
+          ? "起動予約を取り消しました（dry-run）"
+          : "起動予約を取り消しました",
       });
       return;
     }
     if (request.method === "GET" && request.url === "/api/idle-check") {
-      sendJson(response, 200, await checkIdleForPoweroff());
+      const { canPoweroff, reasons } = await checkIdleForPoweroff();
+      sendJson(response, 200, { canPoweroff, reasons });
+      return;
+    }
+    if (rtcTestEnabled && request.method === "POST" && request.url === "/api/rtc-test") {
+      // 試験用: 5分後のアラームを仕込んで読み戻し、すぐ取り消す。電源は切らない。
+      const testWakeAtMs = Date.now() + 5 * 60 * 1000;
+      const wasDryRun = dryRun;
+      if (wasDryRun) {
+        sendJson(response, 200, {
+          message: "dry-run中なのでRTCには触れていません。DRY_RUN=0で試してください",
+        });
+        return;
+      }
+      setRtcAlarm(testWakeAtMs);
+      const readBack = readFileSync("/sys/class/rtc/rtc0/wakealarm", "utf8").trim();
+      clearRtcAlarm();
+      sendJson(response, 200, {
+        message: `RTCアラームの仕込みと取り消しに成功 (読み戻し: ${readBack})`,
+      });
       return;
     }
     sendJson(response, 404, { message: "not found" });
@@ -397,5 +633,14 @@ const server = createServer(async (request, response) => {
 });
 
 server.listen(listenPort, "0.0.0.0", () => {
-  console.log(`denpa-wake 仮版: http://0.0.0.0:${listenPort}/ (denpa: ${denpaBaseUrl})`);
+  console.log(
+    `denpa-wake: http://0.0.0.0:${listenPort}/ (denpa: ${denpaBaseUrl}, ${dryRun ? "dry-run" : "本番"})`,
+  );
 });
+
+// 自動電源オフの見張り。5分ごとに判定する。
+setInterval(() => {
+  runIdleWatcherOnce().catch((error) => {
+    console.error(`見張りでエラー: ${error instanceof Error ? error.message : String(error)}`);
+  });
+}, 5 * 60 * 1000);
