@@ -487,40 +487,7 @@ function renderPage(): string {
   <button id="disarm" class="secondary">起動予約を取り消す</button>
 </p>
 <p class="muted">${modeNote}</p>
-<p id="message"></p>
 <script>
-function showMessage(text) {
-  document.getElementById("message").textContent = text;
-}
-// ブラウザの confirm/alert に頼らない2段階確認。
-// 1回目で確認文を出してボタンを「本当に実行する」に変え、2回目で実行する。
-function setupTwoStepButton(buttonId, prepareMessage, runAction) {
-  const button = document.getElementById(buttonId);
-  const originalLabel = button.textContent;
-  let resetTimer = null;
-  function resetButton() {
-    button.dataset.confirming = "";
-    button.textContent = originalLabel;
-    if (resetTimer !== null) clearTimeout(resetTimer);
-  }
-  button.addEventListener("click", async () => {
-    if (button.dataset.confirming !== "1") {
-      showMessage(await prepareMessage());
-      button.dataset.confirming = "1";
-      button.textContent = "本当に実行する";
-      resetTimer = setTimeout(resetButton, 5000);
-      return;
-    }
-    resetButton();
-    const data = await runAction();
-    showMessage(data.message);
-    refresh();
-  });
-}
-async function postJson(path) {
-  const response = await fetch(path, { method: "POST" });
-  return response.json();
-}
 async function refresh() {
   const response = await fetch("/api/status");
   const data = await response.json();
@@ -555,27 +522,32 @@ async function refresh() {
   document.getElementById("disarm").disabled = !data.armed;
   box.innerHTML = html;
 }
-setupTwoStepButton(
-  "arm",
-  async () => "起動予約を仕込みますか？（電源は切れません）",
-  () => postJson("/api/arm"),
-);
-setupTwoStepButton(
-  "poweroff",
-  async () => {
-    const statusResponse = await fetch("/api/status");
-    const status = await statusResponse.json();
-    return status.armed
-      ? status.armed.wakeText + " に起きる起動予約が仕込み済みです。電源を切りますか？"
-      : "起動予約が仕込まれていません。このまま電源を切ると次の予約に起きられません。切りますか？";
-  },
-  () => postJson("/api/poweroff"),
-);
-setupTwoStepButton(
-  "disarm",
-  async () => "起動予約を取り消しますか？",
-  () => postJson("/api/disarm"),
-);
+document.getElementById("arm").addEventListener("click", async () => {
+  if (!confirm("起動予約を仕込みますか？（電源は切れません）")) return;
+  const response = await fetch("/api/arm", { method: "POST" });
+  const data = await response.json();
+  alert(data.message);
+  refresh();
+});
+document.getElementById("poweroff").addEventListener("click", async () => {
+  const statusResponse = await fetch("/api/status");
+  const status = await statusResponse.json();
+  const warning = status.armed
+    ? status.armed.wakeText + " に起きる起動予約が仕込み済みです。電源を切りますか？"
+    : "起動予約が仕込まれていません。このまま電源を切ると次の予約に起きられません。切りますか？";
+  if (!confirm(warning)) return;
+  const response = await fetch("/api/poweroff", { method: "POST" });
+  const data = await response.json();
+  alert(data.message);
+  refresh();
+});
+document.getElementById("disarm").addEventListener("click", async () => {
+  if (!confirm("起動予約を取り消しますか？")) return;
+  const response = await fetch("/api/disarm", { method: "POST" });
+  const data = await response.json();
+  alert(data.message);
+  refresh();
+});
 refresh();
 setInterval(refresh, 30000);
 </script>
