@@ -70,6 +70,36 @@ cat /sys/class/rtc/rtc0/wakealarm
 注意: 画面には認証が無い。LAN内からなら誰でも電源を切れる。
 気になる場合はPINを付ける改修をする。
 
+## ghでGitHubから直接clone・更新する (denpa-host)
+
+```sh
+# ghの導入 (Ubuntu)
+sudo apt update
+sudo apt install -y gh git
+
+# GitHubへログイン。表示されたコードをブラウザで入力して承認する
+gh auth login
+# 選択: GitHub.com → HTTPS → Yes (gitの資格情報も設定) → Login with a web browser
+
+# 初回clone (既存の ~/denpa-wake がある場合は .env を移す)
+cd ~
+gh repo clone masamasa1029/denpa-wake denpa-wake-git
+cp ~/denpa-wake/.env ~/denpa-wake-git/.env
+cd ~/denpa-wake-git
+docker compose up -d --build
+```
+
+更新はこれだけ。
+
+```sh
+cd ~/denpa-wake-git
+git pull
+docker compose up -d --build
+```
+
+注意: ghの資格情報はアカウント全体に届く。狭くしたい場合は
+読み取り専用のデプロイキーを使う。
+
 ## 戻し方
 
 ```sh
