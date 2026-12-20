@@ -501,6 +501,16 @@ async function refresh() {
       "<p>起動予約: " + data.wakeText + " に起きるよう仕込みます</p>";
     button.disabled = false;
   }
+  const activity = [];
+  if (data.recordingCount === null) activity.push("録画・エンコード状態不明");
+  else {
+    if (data.recordingCount > 0) activity.push("録画中 " + data.recordingCount + "件");
+    if (data.encodingCount > 0) activity.push("エンコード中 " + data.encodingCount + "件");
+  }
+  if (data.viewerCount !== null && data.viewerCount > 0) {
+    activity.push("視聴接続 " + data.viewerCount + "件");
+  }
+  html += "<p>状態: " + (activity.length > 0 ? activity.join(" / ") : "待機中") + "</p>";
   html += "<p class='muted'>取得元: " + (data.source === "denpa" ? "denpa実データ" : "仮データ") +
     (data.denpaError ? "（denpaに繋がらない: " + data.denpaError + "）" : "") + "</p>";
   if (data.armed) {
@@ -536,6 +546,7 @@ document.getElementById("disarm").addEventListener("click", async () => {
   refresh();
 });
 refresh();
+setInterval(refresh, 30000);
 </script>
 </body>
 </html>`;
@@ -556,6 +567,7 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === "GET" && request.url === "/api/status") {
       const { reservation, source, denpaError } = await getNextReservation();
+      const health = await getDenpaHealth();
       const state = readWakeState();
       sendJson(response, 200, {
         reservation:
@@ -569,6 +581,9 @@ const server = createServer(async (request, response) => {
         source,
         denpaError,
         dryRun,
+        recordingCount: health === null ? null : health.recording,
+        encodingCount: health === null ? null : health.encoding,
+        viewerCount: countViewerConnections(),
         armed:
           state === null
             ? null
