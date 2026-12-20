@@ -12,6 +12,13 @@ services:
     container_name: denpa-wake
     restart: unless-stopped
     network_mode: host
+    # genkan (Caddy) への登録。http://denpa-wake.denpa-host.home.arpa で開ける。
+    # hostネットワークのため、genkanから見た転送先がホストIPになるかは実機確認が要る。
+    labels:
+      caddy: http://denpa-wake.denpa-host.home.arpa
+      caddy.@outside: not remote_ip private_ranges
+      caddy.respond: "@outside 403"
+      caddy.reverse_proxy: "{{upstreams 8317}}"
     # Docker既定のAppArmorプロファイルはD-Busへの接続を止めるため外す
     # (2026-12-20、開発機1で電源オフ失敗として実測)。
     security_opt:
