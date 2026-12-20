@@ -199,6 +199,26 @@ async function getDenpaHealth(): Promise<DenpaHealth | null> {
 }
 
 /**
+ * いま録画中の番組名の一覧を denpa の録画一覧から取る。
+ * 取れなければ空配列 (件数表示は health 側で別に出る)。
+ */
+async function getRecordingProgramNames(): Promise<string[]> {
+  if (useMockReservation) return [];
+  try {
+    const recordings = (await fetchDenpaJson("/api/recordings?limit=20")) as Array<{
+      name?: string;
+      title?: string;
+      recording?: boolean;
+    }>;
+    return recordings
+      .filter((recording) => recording.recording === true)
+      .map((recording) => recording.name ?? recording.title ?? "(番組名不明)");
+  } catch {
+    return [];
+  }
+}
+
+/**
  * denpaへの視聴接続があるかを見る。
  * ホストのネットワーク名前空間で動く前提で、3000番への確立済み接続のうち
  * 自分自身以外からのものを数える。判定できなければ null (不明)。
@@ -525,14 +545,22 @@ async function refresh() {
   } else {
     html +=
       "<p>次の予約: <strong>" + data.reservation.programName + "</strong></p>" +
-      "<p>" + data.reservation.serviceName + " / " + data.reservation.startText + " 開始</p>" +
+      "<p>" + data.reservation.serviceName + " / " + data.reservation.startText +
+      " 〜 " + data.reservation.endText + "</p>" +
       "<p>起動予約: " + data.wakeText + " に起きるよう仕込みます</p>";
     button.disabled = false;
   }
   const activity = [];
   if (data.recordingCount === null) activity.push("録画・エンコード状態不明");
   else {
-    if (data.recordingCount > 0) activity.push("録画中 " + data.recordingCount + "件");
+    if (data.recordingCount > 0) {
+      activity.push(
+        "録画中 " + data.recordingCount + "件" +
+        (data.recordingNames && data.recordingNames.length > 0
+          ? "（" + data.recordingNames.join("、") + "）"
+          : ""),
+      );
+    }
     if (data.encodingCount > 0) activity.push("エンコード中 " + data.encodingCount + "件");
   }
   if (data.viewerCount !== null && data.viewerCount > 0) {
@@ -596,12 +624,18 @@ const server = createServer(async (request, response) => {
     if (request.method === "GET" && request.url === "/api/status") {
       const { reservation, source, denpaError } = await getNextReservation();
       const health = await getDenpaHealth();
+      const recordingNames =
+        health !== null && health.recording > 0 ? await getRecordingProgramNames() : [];
       const state = readWakeState();
       sendJson(response, 200, {
         reservation:
           reservation === null
             ? null
-            : { ...reservation, startText: formatJst(reservation.startAtMs) },
+            : {
+                ...reservation,
+                startText: formatJst(reservation.startAtMs),
+                endText: formatJst(reservation.endAtMs),
+              },
         wakeText:
           reservation === null
             ? null
@@ -610,6 +644,7 @@ const server = createServer(async (request, response) => {
         denpaError,
         dryRun,
         recordingCount: health === null ? null : health.recording,
+        recordingNames,
         encodingCount: health === null ? null : health.encoding,
         viewerCount: countViewerConnections(),
         armed:
