@@ -4,5 +4,5 @@ FROM node:22-alpine
 RUN apk add --no-cache util-linux dbus iproute2 tzdata
 ENV TZ=Asia/Tokyo
 WORKDIR /app
-COPY server.ts /app/server.ts
-CMD ["node", "/app/server.ts"]
+COPY src /app/src
+CMD ["node", "/app/src/server.ts"]

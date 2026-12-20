@@ -40,5 +40,14 @@ denpaの認証は信頼ネットワーク + 許可ホスト名で判定するた
 `DENPA_BASE_URL` にはLAN側IP (例: http://192.168.1.11:3000) を指定する
 (2026-12-20、開発機1で実測)。
 
-Dockerを使わず直接動かす場合はNode.js 22以降で `node server.ts`。
-環境変数は server.ts 冒頭のコメント参照。
+Dockerを使わず直接動かす場合はNode.js 22以降で `node src/server.ts`。
+環境変数は src/server.ts 冒頭のコメント参照。
+
+## ファイル構成
+
+- `src/server.ts` … 入口。APIの振り分けと見張りの起動
+- `src/config.ts` … 環境変数の読み取りと型
+- `src/denpa.ts` … denpaのAPI連携 (予約・録画状態の読み取り)
+- `src/power.ts` … RTCアラーム・電源オフ・起動予約の記録
+- `src/watcher.ts` … 自動電源オフの見張り (5分ごとの判定)
+- `src/page.ts` … Web画面のHTML生成
