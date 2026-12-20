@@ -394,6 +394,11 @@ async function checkIdleForPoweroff(): Promise<{
   } else if (viewers > 0) {
     reasons.push(`視聴接続がある (${viewers}件)`);
   }
+  // 録画中など既に電源オフできない理由がある間は、次の予約の検索を省く。
+  // 予約検索は最大で数十回のAPI呼び出しになるため、録画中の無駄を減らす。
+  if (reasons.length > 0) {
+    return { canPoweroff: false, reasons, nextReservation: null };
+  }
   const { reservation, denpaError } = await getNextReservation();
   if (denpaError !== null) {
     reasons.push("denpaに繋がらず次の予約が分からない");
