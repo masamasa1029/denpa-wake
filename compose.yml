@@ -34,7 +34,7 @@ services:
       PORT: "8317"
       # denpaの認証は信頼ネットワーク + 許可ホスト名で判定するため、
       # 同じ機械でも 127.0.0.1 では401になることがある。LAN側IPを指定する。
-      DENPA_BASE_URL: ${DENPA_BASE_URL:-http://192.168.1.11:3000}
+      DENPA_BASE_URL: ${DENPA_BASE_URL:-http://192.168.1.10:3000}
       DENPA_WAKE_STATE: /data/state.json
       # 既定はdry-run (電源操作を記録するだけ)。本番は .env で DRY_RUN=0 にする。
       DRY_RUN: ${DRY_RUN:-1}
