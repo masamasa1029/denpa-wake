@@ -596,6 +596,21 @@ const server = createServer(async (request, response) => {
       response.end(renderPage());
       return;
     }
+    if (request.method === "GET" && request.url === "/confirm-test") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      response.end(`<!DOCTYPE html><html lang="ja"><body>
+<p>confirmテスト</p>
+<button id="test">confirmを出す</button>
+<p id="result"></p>
+<script>
+document.getElementById("test").addEventListener("click", () => {
+  const answer = confirm("テストです。OKを押してください");
+  document.getElementById("result").textContent = "confirmの結果: " + answer;
+  alert("alertも出ました: " + answer);
+});
+</script></body></html>`);
+      return;
+    }
     if (request.method === "GET" && request.url === "/api/status") {
       const { reservation, source, denpaError } = await getNextReservation();
       const health = await getDenpaHealth();
