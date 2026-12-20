@@ -468,6 +468,7 @@ function renderPage(): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>denpa-wake</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%232563eb'/%3E%3Ccircle cx='50' cy='54' r='30' fill='none' stroke='white' stroke-width='8'/%3E%3Cpath d='M50 38 V54 L64 62' fill='none' stroke='white' stroke-width='8' stroke-linecap='round'/%3E%3Cpath d='M32 16 L50 30 L68 16' fill='none' stroke='white' stroke-width='8' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   body { font-family: sans-serif; margin: 2rem auto; max-width: 34rem; padding: 0 1rem; }
   .card { border: 1px solid #ccc; border-radius: 12px; padding: 1.2rem; }
