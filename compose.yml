@@ -12,6 +12,10 @@ services:
     container_name: denpa-wake
     restart: unless-stopped
     network_mode: host
+    # Docker既定のAppArmorプロファイルはD-Busへの接続を止めるため外す
+    # (2026-12-20、開発機1で電源オフ失敗として実測)。
+    security_opt:
+      - apparmor=unconfined
     devices:
       - /dev/rtc0:/dev/rtc0
     volumes:
