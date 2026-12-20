@@ -488,9 +488,28 @@ function renderPage(): string {
 </p>
 <p class="muted">${modeNote}</p>
 <script>
+let refreshTimer = null;
+let refreshFailureCount = 0;
 async function refresh() {
-  const response = await fetch("/api/status");
-  const data = await response.json();
+  let data;
+  try {
+    const response = await fetch("/api/status");
+    data = await response.json();
+    refreshFailureCount = 0;
+  } catch (error) {
+    // 電源オフ後は応答が返らない。2回続けて失敗したら更新を止めて表示を切り替える。
+    refreshFailureCount += 1;
+    if (refreshFailureCount >= 2) {
+      document.getElementById("status").innerHTML =
+        "<p>接続できません。電源が切れているか、再起動中かもしれません。</p>" +
+        "<p class='muted'>起きたらページを再読み込みしてください。</p>";
+      for (const buttonId of ["arm", "poweroff", "disarm"]) {
+        document.getElementById(buttonId).disabled = true;
+      }
+      if (refreshTimer !== null) clearInterval(refreshTimer);
+    }
+    return;
+  }
   const box = document.getElementById("status");
   const button = document.getElementById("arm");
   let html = "";
@@ -549,7 +568,7 @@ document.getElementById("disarm").addEventListener("click", async () => {
   refresh();
 });
 refresh();
-setInterval(refresh, 30000);
+refreshTimer = setInterval(refresh, 30000);
 </script>
 </body>
 </html>`;
