@@ -81,18 +81,21 @@ sudo apt install -y gh git
 gh auth login
 # 選択: GitHub.com → HTTPS → Yes (gitの資格情報も設定) → Login with a web browser
 
-# 初回clone (既存の ~/denpa-wake がある場合は .env を移す)
+# 初回clone。ポート8317とコンテナ名がぶつかるので、今のコンテナを先に止める
+cd ~/denpa-wake
+docker compose down
 cd ~
-gh repo clone masamasa1029/denpa-wake denpa-wake-git
-cp ~/denpa-wake/.env ~/denpa-wake-git/.env
-cd ~/denpa-wake-git
+mv denpa-wake denpa-wake-old
+gh repo clone masamasa1029/denpa-wake
+cp ~/denpa-wake-old/.env ~/denpa-wake/.env
+cd ~/denpa-wake
 docker compose up -d --build
 ```
 
 更新はこれだけ。
 
 ```sh
-cd ~/denpa-wake-git
+cd ~/denpa-wake
 git pull
 docker compose up -d --build
 ```
