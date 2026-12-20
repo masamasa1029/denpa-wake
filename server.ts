@@ -12,7 +12,7 @@
  *
  * できること:
  *   - denpaのAPIから次の録画予約を探してWeb画面に出す
- *   - ボタンで起動予約を仕込んで電源オフする (dry-run時は記録だけ)
+ *   - ボタンで起動予約を仕込む。電源オフは別ボタン (dry-run時は記録だけ)
  *   - RTCで起きた回だけ、録画・エンコード・視聴が終わって次の予約まで
  *     間があるときに自動で電源オフする。次回分も仕込むので連鎖する。
  *     手動で起こした回は落とさない。
@@ -458,7 +458,7 @@ function renderPage(): string {
   const modeBadge = dryRun ? "dry-run" : "本番";
   const modeNote = dryRun
     ? "dry-runでは実際に電源は落ちません。仕込むはずだった内容を記録するだけです。"
-    : "ボタンを押すと起動予約を仕込んで、実際に電源を切ります。";
+    : "起動予約の仕込みと電源オフは別ボタンです。仕込んでから電源オフしてください。";
   return `<!doctype html>
 <html lang="ja">
 <head>
@@ -479,7 +479,8 @@ function renderPage(): string {
 <h1>denpa-wake <span class="badge">${modeBadge}</span></h1>
 <div class="card" id="status">読み込み中…</div>
 <p>
-  <button id="arm" disabled>起動予約して電源オフ</button>
+  <button id="arm" disabled>起動予約を仕込む</button>
+  <button id="poweroff">電源オフ</button>
   <button id="disarm" class="secondary">起動予約を取り消す</button>
 </p>
 <p class="muted">${modeNote}</p>
@@ -508,8 +509,20 @@ async function refresh() {
   box.innerHTML = html;
 }
 document.getElementById("arm").addEventListener("click", async () => {
-  if (!confirm("起動予約を仕込んで電源オフしますか？")) return;
+  if (!confirm("起動予約を仕込みますか？（電源は切れません）")) return;
   const response = await fetch("/api/arm", { method: "POST" });
+  const data = await response.json();
+  alert(data.message);
+  refresh();
+});
+document.getElementById("poweroff").addEventListener("click", async () => {
+  const statusResponse = await fetch("/api/status");
+  const status = await statusResponse.json();
+  const warning = status.armed
+    ? status.armed.wakeText + " に起きる起動予約が仕込み済みです。電源を切りますか？"
+    : "起動予約が仕込まれていません。このまま電源を切ると次の予約に起きられません。切りますか？";
+  if (!confirm(warning)) return;
+  const response = await fetch("/api/poweroff", { method: "POST" });
   const data = await response.json();
   alert(data.message);
   refresh();
@@ -564,13 +577,7 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (request.method === "POST" && request.url === "/api/arm") {
-      const health = await getDenpaHealth();
-      if (health !== null && (health.recording > 0 || health.encoding > 0)) {
-        sendJson(response, 409, {
-          message: `録画・エンコード中なので電源は切れません (録画${health.recording}件・エンコード${health.encoding}件)`,
-        });
-        return;
-      }
+      // 起動予約の仕込みだけ。電源オフは /api/poweroff で別に行う。
       const { reservation, source, denpaError } = await getNextReservation();
       if (reservation === null) {
         sendJson(response, 400, {
@@ -584,11 +591,30 @@ const server = createServer(async (request, response) => {
       sendJson(response, 200, {
         message:
           `${formatJst(state.wakeAtMs)} に起きるよう起動予約を仕込みました` +
-          (dryRun ? "（dry-runなので電源は落ちません）" : "。電源を切ります") +
+          (dryRun ? "（dry-run）" : "") +
           `（取得元: ${source === "denpa" ? "denpa実データ" : "仮データ"}）`,
         wakeAtMs: state.wakeAtMs,
       });
-      poweroffHost("手動ボタンで起動予約を仕込んだ");
+      return;
+    }
+    if (request.method === "POST" && request.url === "/api/poweroff") {
+      // 電源オフだけ。録画・エンコード中は切らない。
+      const health = await getDenpaHealth();
+      if (health !== null && (health.recording > 0 || health.encoding > 0)) {
+        sendJson(response, 409, {
+          message: `録画・エンコード中なので電源は切れません (録画${health.recording}件・エンコード${health.encoding}件)`,
+        });
+        return;
+      }
+      const state = readWakeState();
+      sendJson(response, 200, {
+        message: dryRun
+          ? "電源オフするはずでした（dry-runなので落ちません）"
+          : state !== null
+            ? `${formatJst(state.wakeAtMs)} 起床予定で電源を切ります`
+            : "起動予約なしで電源を切ります",
+      });
+      poweroffHost("手動ボタンで電源オフ");
       return;
     }
     if (request.method === "POST" && request.url === "/api/disarm") {
