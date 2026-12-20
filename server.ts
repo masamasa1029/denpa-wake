@@ -473,8 +473,8 @@ function renderPage(): string {
   .card { border: 1px solid #ccc; border-radius: 12px; padding: 1.2rem; }
   .badge { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 999px; background: ${dryRun ? "#ffe9a8" : "#c8f0c8"}; font-size: 0.85rem; }
   button { font-size: 1.1rem; padding: 0.8rem 1.4rem; border-radius: 10px; border: 0; background: #2563eb; color: #fff; cursor: pointer; margin-right: 0.6rem; }
-  button.secondary { background: #eee; color: #333; font-size: 0.95rem; padding: 0.6rem 1rem; }
-  button:disabled { background: #999; }
+  button.secondary { background: #e0e7ff; color: #1e3a8a; font-size: 0.95rem; padding: 0.6rem 1rem; }
+  button:disabled { background: #ddd; color: #999; cursor: not-allowed; }
   .muted { color: #666; font-size: 0.9rem; }
 </style>
 </head>
