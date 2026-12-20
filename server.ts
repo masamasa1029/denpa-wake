@@ -262,14 +262,17 @@ function clearWakeState(): void {
 
 /**
  * 今回の起動がRTCアラームによるものかを判定する。
- * 起動時刻が仕込んだ起床予定の前後15分以内ならRTC起動とみなす。
- * 手動で起こした場合は予定とずれるので、自動電源オフの対象にならない。
+ * 起動時刻が起床予定の2分前から15分後までの間ならRTC起動とみなす。
+ * 起床予定より前に手動で起こした回は、自動電源オフの対象にならない。
  */
 function wasWokenByRtc(state: WakeState | null): boolean {
   if (state === null) return false;
   const bootTimeMs = readBootTimeMs();
   if (bootTimeMs === null) return false;
-  return Math.abs(bootTimeMs - state.wakeAtMs) <= 15 * 60 * 1000;
+  return (
+    bootTimeMs >= state.wakeAtMs - 2 * 60 * 1000 &&
+    bootTimeMs <= state.wakeAtMs + 15 * 60 * 1000
+  );
 }
 
 /**
