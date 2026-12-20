@@ -34,6 +34,10 @@ node server.ts
 環境変数:
 
 - `PORT` : 待ち受けポート (既定 8317)
-- `DENPA_BASE_URL` : denpaのURL (既定 http://127.0.0.1:3000)
+- `DENPA_BASE_URL` : denpaのURL (既定 http://127.0.0.1:3000)。
+  denpaの認証は信頼ネットワーク + 許可ホスト名で判定するため、
+  同じ機械からでも `127.0.0.1` では401になることがある。
+  その場合はLAN側IP (例: http://192.168.1.11:3000) を指定する
+  (2026-12-20、開発機1で実測)
 - `DENPA_WAKE_STATE` : 状態ファイルの置き場 (既定 ./state.json)
 - `MOCK_RESERVATION=1` : 常に仮データを使う
