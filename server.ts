@@ -506,6 +506,7 @@ async function refresh() {
   if (data.armed) {
     html += "<p>仕込み済み: " + data.armed.wakeText + " 起床予定</p>";
   }
+  document.getElementById("disarm").disabled = !data.armed;
   box.innerHTML = html;
 }
 document.getElementById("arm").addEventListener("click", async () => {
