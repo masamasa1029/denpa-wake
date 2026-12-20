@@ -19,7 +19,7 @@ export function renderPage(): string {
   const modeBadge = dryRun ? "dry-run" : "本番";
   const modeNote = dryRun
     ? "dry-runでは実際に電源は落ちません。仕込むはずだった内容を記録するだけです。"
-    : "起動予約の仕込みと電源オフは別ボタンです。仕込んでから電源オフしてください。";
+    : "";
   return `<!doctype html>
 <html lang="ja">
 <head>
