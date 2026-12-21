@@ -9,6 +9,7 @@ import {
   type Reservation,
   type WakeState,
 } from "./config.ts";
+import { formatJst } from "./page.ts";
 
 /**
  * この機械が起動した時刻 (UNIXミリ秒) を /proc/stat の btime から読む。
