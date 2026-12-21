@@ -12,6 +12,8 @@ services:
     container_name: denpa-wake
     restart: unless-stopped
     network_mode: host
+    # denpaコンテナ内の接続表 (/proc/<pid>/net/tcp) を読んで視聴接続を数えるため
+    pid: host
     # genkan (Caddy) への登録。http://denpa-wake.denpa-host.home.arpa で開ける。
     # hostネットワークでは {{upstreams}} が解決できず503になるため
     # (2026-12-20 denpa-host実測)、転送先はホストのLAN側IPを直書きする。

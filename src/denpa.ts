@@ -1,6 +1,6 @@
 /** denpaのAPI連携。予約・録画状態の読み取りだけ。 */
 
-import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { denpaBaseUrl, useMockReservation, type Reservation } from "./config.ts";
 
 /** denpaの番組表APIの応答のうち、ここで使う部分だけ。 */
@@ -161,32 +161,58 @@ export async function getRecordingProgramNames(): Promise<string[]> {
 
 /**
  * denpaへの視聴接続があるかを見る。
- * ホストのネットワーク名前空間で動く前提で、3000番への確立済み接続のうち
- * 自分自身以外からのものを数える。判定できなければ null (不明)。
+ * denpaはDockerのポート転送の内側にいるため、ホスト側のssでは
+ * 接続が見えない (2026-12-21 denpa-host実測)。代わりに、ホストの
+ * PID名前空間 (composeの pid: host) から各プロセスの
+ * /proc/<pid>/net/tcp{,6} を読み、3000番 (16進 0BB8) への
+ * 確立済み接続 (状態 01) を数える。同じネットワーク名前空間は
+ * 1回だけ読む。判定できなければ null (不明)。
  */
 export function countViewerConnections(): number | null {
   try {
-    const output = execFileSync(
-      "ss",
-      ["-tn", "state", "established", "( sport = :3000 )"],
-      { encoding: "utf8" },
-    );
+    // DENPA_BASE_URLのホストIPv4を、/proc/net/tcpの16進表記
+    // (バイト逆順) に直す。例: 192.168.1.10 -> 0A01A8C0。
+    const hostIpHex = new URL(denpaBaseUrl).hostname
+      .split(".")
+      .map((octet) => Number(octet).toString(16).padStart(2, "0"))
+      .reverse()
+      .join("")
+      .toUpperCase();
+    const seenNamespaces = new Set<string>();
     let count = 0;
-    for (const line of output.split("\n").slice(1)) {
-      const columns = line.trim().split(/\s+/);
-      // stateで絞るとssは状態列を出さないため、列は
-      // 「Recv-Q Send-Q ローカル 相手」の4列になる。列番号を決め打ちせず、
-      // ローカル側 (末尾が :3000) の次の列を相手として読む。
-      const localIndex = columns.findIndex((column) => column.endsWith(":3000"));
-      if (localIndex < 0 || localIndex + 1 >= columns.length) continue;
-      const peerAddress = columns[localIndex + 1];
-      if (peerAddress.startsWith("127.") || peerAddress.startsWith("[::1]")) continue;
-      // denpa-wake自身がLAN側IP宛てにdenpa APIを呼ぶと、相手が
-      // 自機のIPになる接続が残ることがある。それは視聴ではないので除く。
-      const localIp = columns[localIndex].replace(/:3000$/, "");
-      const peerIp = peerAddress.replace(/:\d+$/, "");
-      if (peerIp === localIp) continue;
-      count++;
+    for (const entry of readdirSync("/proc")) {
+      if (!/^\d+$/.test(entry)) continue;
+      let namespace: string;
+      try {
+        namespace = readlinkSync(`/proc/${entry}/ns/net`);
+      } catch {
+        continue;
+      }
+      if (seenNamespaces.has(namespace)) continue;
+      seenNamespaces.add(namespace);
+      for (const tableName of ["tcp", "tcp6"]) {
+        let table: string;
+        try {
+          table = readFileSync(`/proc/${entry}/net/${tableName}`, "utf8");
+        } catch {
+          continue;
+        }
+        for (const line of table.split("\n").slice(1)) {
+          const columns = line.trim().split(/\s+/);
+          if (columns.length < 4 || columns[3] !== "01") continue;
+          const localAddress = columns[1];
+          const peerAddress = columns[2];
+          if (!localAddress.endsWith(":0BB8")) continue;
+          // ループバックからの接続は視聴ではない。
+          // tcp: 0100007F = 127.0.0.1、tcp6: ...0001 = ::1。
+          const peerIp = peerAddress.split(":")[0];
+          if (peerIp === "0100007F" || peerIp.endsWith("000000000000000000000001")) continue;
+          // denpa-wake自身がdenpa APIを呼んだ接続は、相手が
+          // denpaのホストIP (DENPA_BASE_URLのホスト) になるので除く。
+          if (peerIp.endsWith(hostIpHex)) continue;
+          count++;
+        }
+      }
     }
     return count;
   } catch {
