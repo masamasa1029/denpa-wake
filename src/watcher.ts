@@ -2,6 +2,7 @@
 
 import { idleGraceMinutes, nextGapMinutes } from "./config.ts";
 import { countViewerConnections, getDenpaHealth, getNextReservation } from "./denpa.ts";
+import { readSettings } from "./settings.ts";
 import {
   armWakeAlarm,
   clearWakeState,
@@ -33,11 +34,14 @@ export async function checkIdleForPoweroff(): Promise<{
     if (health.recording > 0) reasons.push(`録画中 (${health.recording}件)`);
     if (health.encoding > 0) reasons.push(`エンコード中 (${health.encoding}件)`);
   }
-  const viewers = countViewerConnections();
-  if (viewers === null) {
-    reasons.push("視聴接続を確認できない");
-  } else if (viewers > 0) {
-    reasons.push(`視聴接続がある (${viewers}件)`);
+  // 設定で無視する場合は、視聴接続があっても自動電源オフを止めない。
+  if (!readSettings().ignoreViewersForPoweroff) {
+    const viewers = countViewerConnections();
+    if (viewers === null) {
+      reasons.push("視聴接続を確認できない");
+    } else if (viewers > 0) {
+      reasons.push(`視聴接続がある (${viewers}件)`);
+    }
   }
   // 録画中など既に電源オフできない理由がある間は、次の予約の検索を省く。
   // 予約検索は最大で数十回のAPI呼び出しになるため、録画中の無駄を減らす。

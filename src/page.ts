@@ -45,6 +45,8 @@ export function renderPage(): string {
   <button id="poweroff">電源オフ</button>
   <button id="disarm" class="secondary">起動予約を取り消す</button>
 </p>
+<p><label><input type="checkbox" id="ignore-viewers">
+自動電源オフ時に視聴接続を無視する</label></p>
 <p class="muted">${modeNote}</p>
 <script>
 let refreshTimer = null;
@@ -106,6 +108,8 @@ async function refresh() {
     html += "<p>仕込み済み: " + data.armed.wakeText + " 起床予定</p>";
   }
   document.getElementById("disarm").disabled = !data.armed;
+  document.getElementById("ignore-viewers").checked =
+    data.settings && data.settings.ignoreViewersForPoweroff === true;
   box.innerHTML = html;
 }
 document.getElementById("arm").addEventListener("click", async () => {
@@ -132,6 +136,14 @@ document.getElementById("disarm").addEventListener("click", async () => {
   const response = await fetch("/api/disarm", { method: "POST" });
   const data = await response.json();
   alert(data.message);
+  refresh();
+});
+document.getElementById("ignore-viewers").addEventListener("change", async (event) => {
+  await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ignoreViewersForPoweroff: event.target.checked }),
+  });
   refresh();
 });
 refresh();

@@ -48,6 +48,7 @@ import {
   wasWokenByRtc,
 } from "./power.ts";
 import { checkIdleForPoweroff, runIdleWatcherOnce } from "./watcher.ts";
+import { readSettings, writeSettings } from "./settings.ts";
 import { formatJst, renderPage } from "./page.ts";
 
 /** JSON応答を返す小道具。 */
@@ -94,6 +95,7 @@ const server = createServer(async (request, response) => {
             ? null
             : { wakeAtMs: state.wakeAtMs, wakeText: formatJst(state.wakeAtMs), dryRun: state.dryRun },
         wokenByRtc: wasWokenByRtc(state),
+        settings: readSettings(),
       });
       return;
     }
@@ -146,6 +148,19 @@ const server = createServer(async (request, response) => {
           ? "起動予約を取り消しました（dry-run）"
           : "起動予約を取り消しました",
       });
+      return;
+    }
+    if (request.method === "POST" && request.url === "/api/settings") {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+        ignoreViewersForPoweroff?: unknown;
+      };
+      const settings = {
+        ignoreViewersForPoweroff: body.ignoreViewersForPoweroff === true,
+      };
+      writeSettings(settings);
+      sendJson(response, 200, { settings });
       return;
     }
     if (request.method === "GET" && request.url === "/api/idle-check") {

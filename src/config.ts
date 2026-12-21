@@ -3,6 +3,7 @@
 export const listenPort = Number(process.env.PORT ?? "8317");
 export const denpaBaseUrl = (process.env.DENPA_BASE_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
 export const stateFilePath = process.env.DENPA_WAKE_STATE ?? "./state.json";
+export const settingsFilePath = process.env.DENPA_WAKE_SETTINGS ?? "./settings.json";
 export const dryRun = process.env.DRY_RUN !== "0";
 export const useMockReservation = process.env.MOCK_RESERVATION === "1";
 export const rtcTestEnabled = process.env.RTC_TEST === "1";
