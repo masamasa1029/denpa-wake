@@ -79,7 +79,8 @@ export function setRtcAlarm(wakeAtMs: number): void {
     const readBack = Number(
       readFileSync("/sys/class/rtc/rtc0/wakealarm", "utf8").trim(),
     );
-    if (readBack !== wakeAtSeconds) {
+    // RTC側で1秒ずれることがあるため、2秒までの差は許す。
+    if (Math.abs(readBack - wakeAtSeconds) > 2) {
       throw new Error(
         `RTCアラームの読み戻しが合わない (仕込み ${wakeAtSeconds} / 読み戻し ${readBack})`,
       );
