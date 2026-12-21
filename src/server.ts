@@ -31,6 +31,7 @@
  */
 
 import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
 import { denpaBaseUrl, dryRun, listenPort, rtcTestEnabled, wakeLeadMinutes } from "./config.ts";
 import {
   countViewerConnections,

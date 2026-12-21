@@ -1,2 +1,4 @@
 state.json
+settings.json
 .env
+node_modules/

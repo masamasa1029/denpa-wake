@@ -73,7 +73,8 @@ export async function findNextReservationFromDenpa(): Promise<Reservation | null
       // 最初の24時間で見つかれば、それより早い予約は無いので打ち切る。
       if (earliest !== null && dayOffset === 0) break;
     }
-    if (earliest !== null && earliest.startAtMs < nowMs + oneDayMs) break;
+    const found = earliest as Reservation | null;
+    if (found !== null && found.startAtMs < nowMs + oneDayMs) break;
   }
   return earliest;
 }

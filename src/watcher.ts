@@ -1,6 +1,6 @@
 /** 自動電源オフの見張り。5分ごとに判定する。 */
 
-import { idleGraceMinutes, nextGapMinutes } from "./config.ts";
+import { idleGraceMinutes, nextGapMinutes, type Reservation } from "./config.ts";
 import { countViewerConnections, getDenpaHealth, getNextReservation } from "./denpa.ts";
 import { readSettings } from "./settings.ts";
 import {
