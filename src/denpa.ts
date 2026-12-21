@@ -174,9 +174,18 @@ export function countViewerConnections(): number | null {
     let count = 0;
     for (const line of output.split("\n").slice(1)) {
       const columns = line.trim().split(/\s+/);
-      if (columns.length < 5) continue;
-      const peerAddress = columns[4];
+      // stateで絞るとssは状態列を出さないため、列は
+      // 「Recv-Q Send-Q ローカル 相手」の4列になる。列番号を決め打ちせず、
+      // ローカル側 (末尾が :3000) の次の列を相手として読む。
+      const localIndex = columns.findIndex((column) => column.endsWith(":3000"));
+      if (localIndex < 0 || localIndex + 1 >= columns.length) continue;
+      const peerAddress = columns[localIndex + 1];
       if (peerAddress.startsWith("127.") || peerAddress.startsWith("[::1]")) continue;
+      // denpa-wake自身がLAN側IP宛てにdenpa APIを呼ぶと、相手が
+      // 自機のIPになる接続が残ることがある。それは視聴ではないので除く。
+      const localIp = columns[localIndex].replace(/:3000$/, "");
+      const peerIp = peerAddress.replace(/:\d+$/, "");
+      if (peerIp === localIp) continue;
       count++;
     }
     return count;
