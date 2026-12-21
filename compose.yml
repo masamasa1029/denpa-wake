@@ -1,29 +1,22 @@
-# denpa-wake: denpaの次の予約に合わせてRTCアラームで起こすための小さなWeb画面。
-# denpa本体のcomposeとは分けて、別プロジェクトとして立てる。
-#
-# ホストへの口は3つだけ:
-#   - /dev/rtc0          : RTCアラームを仕込むため
-#   - /sys/class/rtc     : 仕込んだアラームを読み戻して照合するため (読み取り専用)
-#   - D-Busソケット      : systemdに電源オフを頼むため
-# ネットワークはhostにして、denpaへLAN側IPで届き、視聴接続も見えるようにする。
+# denpa-wake: denpaの次の予約に合わせてRTCアラームで起こす小さなWeb画面。
+# 機械ごとの値 (IP・ホスト名) は .env にだけ書く。
 services:
   denpa-wake:
     build: .
     container_name: denpa-wake
     restart: unless-stopped
+    # ホストのネットワークとプロセス表を使う。
+    # 8317番をそのまま出し、denpaコンテナの接続表を読んで視聴接続を数える。
     network_mode: host
-    # denpaコンテナ内の接続表 (/proc/<pid>/net/tcp) を読んで視聴接続を数えるため
     pid: host
-    # genkan (Caddy) への登録。http://denpa-wake.denpa-host.home.arpa で開ける。
-    # hostネットワークでは {{upstreams}} が解決できず503になるため
-    # (2026-12-20 denpa-host実測)、転送先はホストのLAN側IPを直書きする。
+    # genkan (Caddy) への登録。LAN外からは403。
+    # hostネットワークでは転送先を解決できないため、ホストのIPを直書きする。
     labels:
-      caddy: http://denpa-wake.denpa-host.home.arpa
+      caddy: http://${DENPA_WAKE_HOSTNAME:?}
       caddy.@outside: not remote_ip private_ranges
       caddy.respond: "@outside 403"
-      caddy.reverse_proxy: "${DENPA_WAKE_HOST_IP:-192.168.1.10}:8317"
-    # Docker既定のAppArmorプロファイルはD-Busへの接続を止めるため外す
-    # (2026-12-20、開発機1で電源オフ失敗として実測)。
+      caddy.reverse_proxy: "${HOST_IP:?}:8317"
+    # Docker既定のAppArmorはD-Busへの接続を止めるため外す。
     security_opt:
       - apparmor=unconfined
     devices:
@@ -34,12 +27,11 @@ services:
       - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
     environment:
       PORT: "8317"
-      # denpaの認証は信頼ネットワーク + 許可ホスト名で判定するため、
-      # 同じ機械でも 127.0.0.1 では401になることがある。LAN側IPを指定する。
-      DENPA_BASE_URL: ${DENPA_BASE_URL:-http://192.168.1.10:3000}
+      # denpaの認証の都合で、127.0.0.1ではなくLAN側IPで呼ぶ。
+      DENPA_BASE_URL: http://${HOST_IP:?}:3000
       DENPA_WAKE_STATE: /data/state.json
       DENPA_WAKE_SETTINGS: /data/settings.json
-      # 既定はdry-run (電源操作を記録するだけ)。本番は .env で DRY_RUN=0 にする。
+      # 既定はdry-run。本番は .env で DRY_RUN=0。
       DRY_RUN: ${DRY_RUN:-1}
       RTC_TEST: ${RTC_TEST:-0}
       MOCK_RESERVATION: ${MOCK_RESERVATION:-0}
