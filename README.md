@@ -22,7 +22,7 @@ Windows/macOS上のDockerでも、ホストのRTCには届かないため使え�
 
 ## 動かし方
 
-インストールスクリプト1本で入る。LAN側IPとホスト名は自動取得し、
+インストールスクリプト1本で入る。LAN側IPは自動取得し、
 ~/denpa-wake に compose.yml と .env を置いて、GHCRの公開イメージで起動する。
 既定はdry-runで、本番は .env の DRY_RUN=0 にして再起動する。
 

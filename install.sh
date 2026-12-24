@@ -6,14 +6,15 @@
 #
 # やること:
 #   - ~/denpa-wake を作り、compose.yml を取得する
-#   - LAN側IPとホスト名を自動取得して .env を書く (既存の .env は上書きしない)
+#   - LAN側IPを自動取得して .env を書く (既存の .env は上書きしない)
 #   - GHCRの公開イメージを取得して起動する
 #
 # 環境変数で上書きできる:
 #   DENPA_WAKE_DIR   配置先 (既定: ~/denpa-wake)
 #   HOST_IP          LAN側IP (既定: デフォルトルートの送信元IPを自動取得)
-#   DENPA_WAKE_HOSTNAME  genkanで開くホスト名
-#                        (既定: denpa-wake.<この機械のホスト名>.home.arpa)
+#   DENPA_WAKE_HOSTNAME  genkanで開くホスト名 (既定: denpa-wake.localhost。
+#                        LANの別端末から名前で開きたい場合は
+#                        denpa-wake.<ホスト名>.home.arpa などへ上書きする)
 #   DRY_RUN          1 = dry-run (既定)。本番は 0
 #   DENPA_WAKE_NO_START  1 ならファイル配置だけで起動しない
 set -eu
@@ -56,7 +57,7 @@ if [ -z "$HOST_IP_VALUE" ]; then
   echo "LAN側IPを自動取得できませんでした。HOST_IP=192.168.x.x を指定して再実行してください。" >&2
   exit 1
 fi
-HOSTNAME_VALUE="${DENPA_WAKE_HOSTNAME:-denpa-wake.$(hostname -s).home.arpa}"
+HOSTNAME_VALUE="${DENPA_WAKE_HOSTNAME:-denpa-wake.localhost}"
 DRY_RUN_VALUE="${DRY_RUN:-1}"
 
 # --- 配置 -------------------------------------------------------------------

@@ -5,7 +5,7 @@ Dockerで立てる。denpa本体のcomposeとは分けた別プロジェクト�
 
 ## 導入
 
-インストールスクリプト1本で入る。LAN側IPとホスト名は自動取得し、
+インストールスクリプト1本で入る。LAN側IPは自動取得し、
 ~/denpa-wake に compose.yml と .env を置いて、GHCRの公開イメージで起動する。
 既存の .env は上書きしないので、更新目的で再実行してもよい。
 
@@ -18,6 +18,10 @@ curl -fsSL https://raw.githubusercontent.com/masamasa1029/denpa-wake/master/inst
 ```sh
 curl -fsSL https://raw.githubusercontent.com/masamasa1029/denpa-wake/master/install.sh | DRY_RUN=0 sh
 ```
+
+genkanで開くホスト名の既定はdenpa本体に合わせて `denpa-wake.localhost`
+（その機械自身でしか引けない名前）。LANの別端末から名前で開きたい場合は
+`DENPA_WAKE_HOSTNAME=denpa-wake.<ホスト名>.home.arpa` のように上書きする。
 
 手で入れる場合は、clone不要でcompose.ymlと.envの2ファイルだけでよい。
 
