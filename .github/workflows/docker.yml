@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 jobs:
@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -35,3 +37,30 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      # イメージと同じ sha-xxxxxxx タグでReleaseを作り、
+      # 前回のRelease以降のコミット件名を変更履歴として載せる。
+      - name: Releaseに変更履歴を出す
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="sha-$(git rev-parse --short=7 HEAD)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag は既にあるので作らない"
+            exit 0
+          fi
+          prev="$(git tag --list 'sha-*' --sort=-creatordate | head -n 1)"
+          {
+            echo "Dockerイメージ: \`ghcr.io/${{ github.repository }}:$tag\` (latestも同じ内容)"
+            echo
+            echo "## 変更履歴"
+            echo
+            if [ -n "$prev" ]; then
+              git log --pretty='- %s (%h)' "$prev..HEAD"
+            else
+              git log --pretty='- %s (%h)' -n 20
+            fi
+          } > /tmp/release-notes.md
+          gh release create "$tag" \
+            --title "$(TZ=Asia/Tokyo date '+%Y-%m-%d') $tag" \
+            --notes-file /tmp/release-notes.md
