@@ -22,9 +22,14 @@ Windows/macOS上のDockerでも、ホストのRTCには届かないため使え�
 
 ## 動かし方
 
+cloneは不要で、compose.ymlと.envの2ファイルだけで動く。
+
 ```sh
-cp .env.example .env   # HOST_IP と DENPA_WAKE_HOSTNAME を合わせる
-docker compose pull    # GHCRの公開イメージを取得 (現地ビルド不要)
+mkdir denpa-wake && cd denpa-wake
+curl -O https://raw.githubusercontent.com/masamasa1029/denpa-wake/master/compose.yml
+curl -o .env https://raw.githubusercontent.com/masamasa1029/denpa-wake/master/.env.example
+# .env の HOST_IP と DENPA_WAKE_HOSTNAME を合わせる
+docker compose pull    # GHCRの公開イメージを取得
 docker compose up -d
 ```
 

@@ -5,10 +5,13 @@ Dockerで立てる。denpa本体のcomposeとは分けた別プロジェクト�
 
 ## 導入
 
+cloneは不要で、compose.ymlと.envの2ファイルだけでよい。
+イメージはGHCRの公開イメージを取得する。
+
 ```sh
-git clone https://github.com/masamasa1029/denpa-wake.git
-cd denpa-wake
-cp .env.example .env
+mkdir denpa-wake && cd denpa-wake
+curl -O https://raw.githubusercontent.com/masamasa1029/denpa-wake/master/compose.yml
+curl -o .env https://raw.githubusercontent.com/masamasa1029/denpa-wake/master/.env.example
 # .env の HOST_IP と DENPA_WAKE_HOSTNAME をこの機械に合わせる。DRY_RUN=1 のまま。
 docker compose pull
 docker compose up -d
@@ -52,10 +55,12 @@ cat /sys/class/rtc/rtc0/wakealarm
 
 ```sh
 cd ~/denpa-wake
-git pull
 docker compose pull
 docker compose up -d
 ```
+
+compose.yml自体が変わったときだけ、導入時と同じcurlで取り直す
+（.envは上書きしない）。
 
 ## 戻し方
 
