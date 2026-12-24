@@ -24,7 +24,8 @@ Windows/macOS上のDockerでも、ホストのRTCには届かないため使え�
 
 ```sh
 cp .env.example .env   # HOST_IP と DENPA_WAKE_HOSTNAME を合わせる
-docker compose up -d --build
+docker compose pull    # GHCRの公開イメージを取得 (現地ビルド不要)
+docker compose up -d
 ```
 
 既定はdry-runで、`.env` の `DRY_RUN=0` で実際に電源操作する。

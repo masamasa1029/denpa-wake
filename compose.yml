@@ -2,6 +2,9 @@
 # 機械ごとの値 (IP・ホスト名) は .env にだけ書く。
 services:
   denpa-wake:
+    # 既定はGHCRの公開イメージを取得する。現地でビルドしたい場合は
+    # docker compose up -d --build (同じタグ名で上書きされる)。
+    image: ghcr.io/masamasa1029/denpa-wake:latest
     build: .
     container_name: denpa-wake
     restart: unless-stopped

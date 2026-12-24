@@ -10,7 +10,8 @@ git clone https://github.com/masamasa1029/denpa-wake.git
 cd denpa-wake
 cp .env.example .env
 # .env の HOST_IP と DENPA_WAKE_HOSTNAME をこの機械に合わせる。DRY_RUN=1 のまま。
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 curl -s http://127.0.0.1:8317/api/status; echo
 ```
 
@@ -52,7 +53,8 @@ cat /sys/class/rtc/rtc0/wakealarm
 ```sh
 cd ~/denpa-wake
 git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
 ## 戻し方
