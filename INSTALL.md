@@ -5,8 +5,21 @@ Dockerで立てる。denpa本体のcomposeとは分けた別プロジェクト�
 
 ## 導入
 
-cloneは不要で、compose.ymlと.envの2ファイルだけでよい。
-イメージはGHCRの公開イメージを取得する。
+インストールスクリプト1本で入る。LAN側IPとホスト名は自動取得し、
+~/denpa-wake に compose.yml と .env を置いて、GHCRの公開イメージで起動する。
+既存の .env は上書きしないので、更新目的で再実行してもよい。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/masamasa1029/denpa-wake/master/install.sh | sh
+```
+
+上書きしたい値は環境変数で渡す (例: 本番で入れる)。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/masamasa1029/denpa-wake/master/install.sh | DRY_RUN=0 sh
+```
+
+手で入れる場合は、clone不要でcompose.ymlと.envの2ファイルだけでよい。
 
 ```sh
 mkdir denpa-wake && cd denpa-wake

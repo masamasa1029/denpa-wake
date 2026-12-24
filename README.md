@@ -22,16 +22,15 @@ Windows/macOS上のDockerでも、ホストのRTCには届かないため使え�
 
 ## 動かし方
 
-cloneは不要で、compose.ymlと.envの2ファイルだけで動く。
+インストールスクリプト1本で入る。LAN側IPとホスト名は自動取得し、
+~/denpa-wake に compose.yml と .env を置いて、GHCRの公開イメージで起動する。
+既定はdry-runで、本番は .env の DRY_RUN=0 にして再起動する。
 
 ```sh
-mkdir denpa-wake && cd denpa-wake
-curl -O https://raw.githubusercontent.com/masamasa1029/denpa-wake/master/compose.yml
-curl -o .env https://raw.githubusercontent.com/masamasa1029/denpa-wake/master/.env.example
-# .env の HOST_IP と DENPA_WAKE_HOSTNAME を合わせる
-docker compose pull    # GHCRの公開イメージを取得
-docker compose up -d
+curl -fsSL https://raw.githubusercontent.com/masamasa1029/denpa-wake/master/install.sh | sh
 ```
+
+手で入れる場合は、compose.ymlと.envの2ファイルだけで動く。手順は INSTALL.md。
 
 既定はdry-runで、`.env` の `DRY_RUN=0` で実際に電源操作する。
 導入と更新の手順は INSTALL.md。
