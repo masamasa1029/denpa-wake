@@ -6,7 +6,7 @@ Dockerで立てる。denpa本体のcomposeとは分けた別プロジェクト�
 ## 導入
 
 ```sh
-gh repo clone masamasa1029/denpa-wake
+git clone https://github.com/masamasa1029/denpa-wake.git
 cd denpa-wake
 cp .env.example .env
 # .env の HOST_IP と DENPA_WAKE_HOSTNAME をこの機械に合わせる。DRY_RUN=1 のまま。
