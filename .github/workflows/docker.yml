@@ -1,13 +1,11 @@
 name: docker
 
-# masterへpushしたらイメージをビルドしてGHCRへ置き、Releaseに変更履歴を出す。
+# 手動実行したときだけイメージをビルドしてGHCRへ置き、Releaseに変更履歴を出す。
+# pushのたびにはビルドしない。リリースしたいタイミングでmasterから実行する。
 # バージョンは直前のvタグのパッチを1つ上げて自動採番する (初回はv1.0.0)。
-# マイナー/メジャーを上げたいときは、その番号のタグを手で打ってからpushする。
+# マイナー/メジャーを上げたいときは、その番号のタグを手で打ってから実行する。
 # 導入側は docker compose pull で取得する (現地ビルド不要)。
 on:
-  push:
-    branches: [master]
-    paths: ["src/**", "Dockerfile", "package.json", "package-lock.json", "tsconfig.json", ".github/workflows/docker.yml"]
   workflow_dispatch:
 
 permissions:
