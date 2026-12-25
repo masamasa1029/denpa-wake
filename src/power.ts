@@ -107,13 +107,14 @@ export function clearRtcAlarm(): void {
  * ホストの電源を切る。コンテナ内からは、ホストのD-Bus経由で
  * systemd (logind) に電源オフを頼む。dry-run時は記録だけ。
  * 応答を返してから切れるよう、少し遅らせて実行する。
+ * logReason はログに残す理由で、処理の分岐には使わない。
  */
-export function poweroffHost(reason: string): void {
+export function poweroffHost(logReason: string): void {
   if (dryRun) {
-    console.log(`[dry-run] 電源オフするはずだった (${reason})`);
+    console.log(`[dry-run] 電源オフするはずだった (${logReason})`);
     return;
   }
-  console.log(`電源オフする (${reason})`);
+  console.log(`電源オフする (${logReason})`);
   setTimeout(() => {
     execFile(
       "dbus-send",
