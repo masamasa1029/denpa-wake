@@ -131,14 +131,16 @@ const server = createServer(async (request, response) => {
         return;
       }
       const state = readWakeState();
+      // poweroffHost は3秒遅らせて実行するので、先に呼んでから応答しても
+      // 応答が届く前に電源が落ちることはない。文面も「開始しました」と言える。
+      poweroffHost("手動ボタンで電源オフ");
       sendJson(response, 200, {
         message: dryRun
           ? "電源オフするはずでした（dry-runなので落ちません）"
           : state !== null
-            ? `${formatJst(state.wakeAtMs)} 起床予定で電源を切ります`
-            : "起動予約なしで電源を切ります",
+            ? `電源オフの処理を開始しました（${formatJst(state.wakeAtMs)} 起床予定）`
+            : "電源オフの処理を開始しました（起動予約なし）",
       });
-      poweroffHost("手動ボタンで電源オフ");
       return;
     }
     if (request.method === "POST" && request.url === "/api/disarm") {
