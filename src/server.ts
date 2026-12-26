@@ -105,6 +105,8 @@ const server = createServer(async (request, response) => {
             : { wakeAtMs: state.wakeAtMs, wakeText: formatJst(state.wakeAtMs), dryRun: state.dryRun },
         wokenByRtc: wasWokenByRtc(state),
         settings: readSettings(),
+        denpaVersion: health?.version ?? null,
+        denpaUpdateAvailableVersion: health?.update?.version ?? null,
         denpaUpdate: await getDenpaUpdateStatus(),
       });
       return;
@@ -171,6 +173,14 @@ const server = createServer(async (request, response) => {
       if (health === null) {
         sendJson(response, 409, {
           message: "denpaに繋がらず録画・エンコード中か分からないので更新しません",
+        });
+        return;
+      }
+      if (!health.update?.version) {
+        sendJson(response, 409, {
+          message: health.version
+            ? `denpa ${health.version} への更新はありません`
+            : "denpaへの更新はありません",
         });
         return;
       }

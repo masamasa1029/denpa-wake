@@ -19,6 +19,10 @@ export interface DenpaProgramsResponse {
 /** denpaの状態API (/api/health) の応答のうち、ここで使う部分だけ。 */
 export interface DenpaHealth {
   ok: boolean;
+  /** 現在のdenpaのバージョン (例: v2.84.0)。古いdenpaでは無いことがある。 */
+  version?: string;
+  /** 更新があるときだけ入る。無ければ null。 */
+  update?: { version: string; url?: string } | null;
   recording: number;
   encoding: number;
 }
@@ -132,7 +136,9 @@ export async function getNextReservation(): Promise<{
  * denpaの録画・エンコード件数を聞く。繋がらなければ null (不明)。
  */
 export async function getDenpaHealth(): Promise<DenpaHealth | null> {
-  if (useMockReservation) return { ok: true, recording: 0, encoding: 0 };
+  if (useMockReservation) {
+    return { ok: true, version: "v0.0.0-mock", update: null, recording: 0, encoding: 0 };
+  }
   try {
     return (await fetchDenpaJson("/api/health")) as DenpaHealth;
   } catch {

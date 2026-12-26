@@ -53,11 +53,13 @@ export function renderPage(): string {
 <script>
 let refreshTimer = null;
 let refreshFailureCount = 0;
+let latestStatus = null;
 async function refresh() {
   let data;
   try {
     const response = await fetch("/api/status");
     data = await response.json();
+    latestStatus = data;
     refreshFailureCount = 0;
   } catch (error) {
     // 電源オフ後は応答が返らない。2回続けて失敗したら更新を止めて表示を切り替える。
@@ -111,11 +113,18 @@ async function refresh() {
   }
   document.getElementById("disarm").disabled = !data.armed;
   const updateButton = document.getElementById("denpa-update");
+  if (data.denpaVersion) {
+    html += data.denpaUpdateAvailableVersion
+      ? "<p>denpa: " + data.denpaVersion + " → " + data.denpaUpdateAvailableVersion +
+        " への更新があります</p>"
+      : "<p>denpa: " + data.denpaVersion + "（最新）</p>";
+  }
   if (data.denpaUpdate) {
     html += "<p>denpa更新: " + data.denpaUpdate.message + "</p>";
     updateButton.disabled =
       data.dryRun ||
       !data.denpaUpdate.configured ||
+      !data.denpaUpdateAvailableVersion ||
       data.denpaUpdate.state === "running";
   }
   document.getElementById("ignore-viewers").checked =
@@ -149,8 +158,12 @@ document.getElementById("disarm").addEventListener("click", async () => {
   refresh();
 });
 document.getElementById("denpa-update").addEventListener("click", async () => {
+  const versionText =
+    latestStatus && latestStatus.denpaVersion && latestStatus.denpaUpdateAvailableVersion
+      ? latestStatus.denpaVersion + " → " + latestStatus.denpaUpdateAvailableVersion + " へ"
+      : "最新版へ";
   const warning =
-    "denpaを最新版へ更新しますか？更新中はdenpaが再起動します。" +
+    "denpaを" + versionText + "更新しますか？更新中はdenpaが再起動します。" +
     "録画中・エンコード中・視聴中、次の予約が60分以内のときは実行されません。";
   if (!confirm(warning)) return;
   const response = await fetch("/api/denpa-update", { method: "POST" });
