@@ -10,6 +10,18 @@ export const rtcTestEnabled = process.env.RTC_TEST === "1";
 export const wakeLeadMinutes = Number(process.env.WAKE_LEAD_MINUTES ?? "10");
 export const idleGraceMinutes = Number(process.env.IDLE_GRACE_MINUTES ?? "15");
 export const nextGapMinutes = Number(process.env.NEXT_GAP_MINUTES ?? "70");
+/**
+ * denpa更新をホスト上で実行するユーザー名。denpaを入れたユーザー
+ * (dockerグループに入っていること) を指定する。空なら更新機能は無効。
+ */
+export const denpaUpdateUser = (process.env.DENPA_UPDATE_USER ?? "").trim();
+/** 更新実行ユーザーのホーム。既定は /home/<ユーザー名>。 */
+/** system bus のソケット。試験時に差し替えられるよう環境変数で変えられる。 */
+export const dbusSystemBusSocketPath =
+  process.env.DENPA_WAKE_DBUS_SOCKET ?? "/run/dbus/system_bus_socket";
+export const denpaUpdateHome =
+  (process.env.DENPA_UPDATE_HOME ?? "").trim() ||
+  (denpaUpdateUser !== "" ? `/home/${denpaUpdateUser}` : "");
 
 /** 録画予約1件分。時刻はUNIXミリ秒。 */
 export interface Reservation {

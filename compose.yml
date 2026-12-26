@@ -37,6 +37,10 @@ services:
       RTC_TEST: ${RTC_TEST:-0}
       MOCK_RESERVATION: ${MOCK_RESERVATION:-0}
       MOCK_START_MINUTES: ${MOCK_START_MINUTES:-}
+      # denpa更新をホスト上で実行するユーザー (denpaを入れたユーザー)。
+      # 空なら更新ボタンは無効。install.sh が実行ユーザーを .env へ書く。
+      DENPA_UPDATE_USER: ${DENPA_UPDATE_USER:-}
+      DENPA_UPDATE_HOME: ${DENPA_UPDATE_HOME:-}
 
 volumes:
   denpa-wake-state:

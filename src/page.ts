@@ -44,6 +44,7 @@ export function renderPage(): string {
   <button id="arm" disabled>起動予約を仕込む</button>
   <button id="poweroff">電源オフ</button>
   <button id="disarm" class="secondary">起動予約を取り消す</button>
+  <button id="denpa-update" class="secondary">denpaを更新</button>
 </p>
 <p><label><input type="checkbox" id="ignore-viewers">
 自動電源オフ時に視聴接続を無視する</label></p>
@@ -64,7 +65,7 @@ async function refresh() {
       document.getElementById("status").innerHTML =
         "<p>接続できません。電源が切れているか、再起動中かもしれません。</p>" +
         "<p class='muted'>起きたらページを再読み込みしてください。</p>";
-      for (const buttonId of ["arm", "poweroff", "disarm"]) {
+      for (const buttonId of ["arm", "poweroff", "disarm", "denpa-update"]) {
         document.getElementById(buttonId).disabled = true;
       }
       if (refreshTimer !== null) clearInterval(refreshTimer);
@@ -108,6 +109,14 @@ async function refresh() {
     html += "<p>仕込み済み: " + data.armed.wakeText + " 起床予定</p>";
   }
   document.getElementById("disarm").disabled = !data.armed;
+  const updateButton = document.getElementById("denpa-update");
+  if (data.denpaUpdate) {
+    html += "<p>denpa更新: " + data.denpaUpdate.message + "</p>";
+    updateButton.disabled =
+      data.dryRun ||
+      !data.denpaUpdate.configured ||
+      data.denpaUpdate.state === "running";
+  }
   document.getElementById("ignore-viewers").checked =
     data.settings && data.settings.ignoreViewersForPoweroff === true;
   box.innerHTML = html;
@@ -134,6 +143,16 @@ document.getElementById("poweroff").addEventListener("click", async () => {
 document.getElementById("disarm").addEventListener("click", async () => {
   if (!confirm("起動予約を取り消しますか？")) return;
   const response = await fetch("/api/disarm", { method: "POST" });
+  const data = await response.json();
+  alert(data.message);
+  refresh();
+});
+document.getElementById("denpa-update").addEventListener("click", async () => {
+  const warning =
+    "denpaを最新版へ更新しますか？更新中はdenpaが再起動します。" +
+    "録画中・エンコード中・視聴中、次の予約が60分以内のときは実行されません。";
+  if (!confirm(warning)) return;
+  const response = await fetch("/api/denpa-update", { method: "POST" });
   const data = await response.json();
   alert(data.message);
   refresh();

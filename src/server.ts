@@ -28,6 +28,9 @@
  *   WAKE_LEAD_MINUTES  : 予約開始の何分前に起こすか (既定 10)
  *   IDLE_GRACE_MINUTES : 自動電源オフ前の猶予 (既定 15)
  *   NEXT_GAP_MINUTES   : 次の予約がこの分数未満なら落とさない (既定 70)
+ *   DENPA_UPDATE_USER  : denpa更新をホスト上で実行するユーザー名。
+ *                        denpaを入れたユーザー。空なら更新機能は無効
+ *   DENPA_UPDATE_HOME  : 更新実行ユーザーのホーム (既定 /home/<ユーザー名>)
  */
 
 import { createServer } from "node:http";
@@ -49,6 +52,11 @@ import {
   wasWokenByRtc,
 } from "./power.ts";
 import { checkIdleForPoweroff, runIdleWatcherOnce } from "./watcher.ts";
+import {
+  getDenpaUpdateStatus,
+  isDenpaUpdateRunning,
+  startDenpaUpdate,
+} from "./denpa-update.ts";
 import { readSettings, writeSettings } from "./settings.ts";
 import { formatJst, renderPage } from "./page.ts";
 
@@ -97,6 +105,7 @@ const server = createServer(async (request, response) => {
             : { wakeAtMs: state.wakeAtMs, wakeText: formatJst(state.wakeAtMs), dryRun: state.dryRun },
         wokenByRtc: wasWokenByRtc(state),
         settings: readSettings(),
+        denpaUpdate: await getDenpaUpdateStatus(),
       });
       return;
     }
@@ -122,7 +131,13 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (request.method === "POST" && request.url === "/api/poweroff") {
-      // 電源オフだけ。録画・エンコード中は切らない。
+      // 電源オフだけ。録画・エンコード中とdenpa更新中は切らない。
+      if (await isDenpaUpdateRunning()) {
+        sendJson(response, 409, {
+          message: "denpaを更新中なので電源は切れません",
+        });
+        return;
+      }
       const health = await getDenpaHealth();
       if (health !== null && (health.recording > 0 || health.encoding > 0)) {
         sendJson(response, 409, {
@@ -140,6 +155,63 @@ const server = createServer(async (request, response) => {
           : state !== null
             ? `電源オフの処理を開始しました（${formatJst(state.wakeAtMs)} 起床予定）`
             : "電源オフの処理を開始しました（起動予約なし）",
+      });
+      return;
+    }
+    if (request.method === "POST" && request.url === "/api/denpa-update") {
+      // denpa本体の更新。録画・エンコード・視聴中と、次の予約が近いときは
+      // 実行しない。分からないものは「実行しない」側に倒す。
+      if (dryRun) {
+        sendJson(response, 409, {
+          message: "dry-run中なのでdenpaの更新は実行しません",
+        });
+        return;
+      }
+      const health = await getDenpaHealth();
+      if (health === null) {
+        sendJson(response, 409, {
+          message: "denpaに繋がらず録画・エンコード中か分からないので更新しません",
+        });
+        return;
+      }
+      if (health.recording > 0 || health.encoding > 0) {
+        sendJson(response, 409, {
+          message: `録画・エンコード中なので更新しません (録画${health.recording}件・エンコード${health.encoding}件)`,
+        });
+        return;
+      }
+      const viewers = countViewerConnections();
+      if (viewers === null) {
+        sendJson(response, 409, {
+          message: "視聴接続を確認できないので更新しません",
+        });
+        return;
+      }
+      if (viewers > 0) {
+        sendJson(response, 409, {
+          message: `視聴接続があるので更新しません (${viewers}件)`,
+        });
+        return;
+      }
+      const { reservation, denpaError } = await getNextReservation();
+      if (denpaError !== null) {
+        sendJson(response, 409, {
+          message: `denpaに繋がらず次の予約が分からないので更新しません: ${denpaError}`,
+        });
+        return;
+      }
+      if (
+        reservation !== null &&
+        reservation.startAtMs - Date.now() < 60 * 60 * 1000
+      ) {
+        sendJson(response, 409, {
+          message: `次の予約 (${formatJst(reservation.startAtMs)}開始) が60分以内なので更新しません`,
+        });
+        return;
+      }
+      await startDenpaUpdate();
+      sendJson(response, 200, {
+        message: "denpaの更新を開始しました。終わるまで画面の状態表示で確認できます",
       });
       return;
     }

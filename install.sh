@@ -16,6 +16,8 @@
 #                        LANの別端末から名前で開きたい場合は
 #                        denpa-wake.<ホスト名>.home.arpa などへ上書きする)
 #   DRY_RUN          1 = dry-run (既定)。本番は 0
+#   DENPA_UPDATE_USER  denpa更新をホスト上で実行するユーザー名
+#                      (既定: install.sh を流したユーザー)
 #   DENPA_WAKE_NO_START  1 ならファイル配置だけで起動しない
 set -eu
 
@@ -59,6 +61,7 @@ if [ -z "$HOST_IP_VALUE" ]; then
 fi
 HOSTNAME_VALUE="${DENPA_WAKE_HOSTNAME:-denpa-wake.localhost}"
 DRY_RUN_VALUE="${DRY_RUN:-1}"
+DENPA_UPDATE_USER_VALUE="${DENPA_UPDATE_USER:-$(id -un)}"
 
 # --- 配置 -------------------------------------------------------------------
 mkdir -p "$INSTALL_DIR"
@@ -69,6 +72,14 @@ curl -fsSL -o compose.yml "$REPO_RAW/compose.yml"
 
 if [ -f .env ]; then
   echo ".env は既にあるのでそのまま使います (上書きしません)。"
+  # denpa更新の実行ユーザーが無ければ足す (既存の値は変えない)。
+  if ! grep -q '^DENPA_UPDATE_USER=' .env; then
+    {
+      echo "# denpa更新をホスト上で実行するユーザー名 (denpaを入れたユーザー)。"
+      echo "DENPA_UPDATE_USER=$DENPA_UPDATE_USER_VALUE"
+    } >> .env
+    echo ".env に DENPA_UPDATE_USER=$DENPA_UPDATE_USER_VALUE を足しました。"
+  fi
 else
   cat > .env <<EOF
 # この機械のLAN側IP。denpaのURLとgenkanの転送先に使う。
@@ -79,6 +90,8 @@ DENPA_WAKE_HOSTNAME=$HOSTNAME_VALUE
 DRY_RUN=$DRY_RUN_VALUE
 # 1にすると POST /api/rtc-test でRTCアラームの読み書き試験ができる。
 RTC_TEST=0
+# denpa更新をホスト上で実行するユーザー名 (denpaを入れたユーザー)。
+DENPA_UPDATE_USER=$DENPA_UPDATE_USER_VALUE
 EOF
   echo ".env を書きました (HOST_IP=$HOST_IP_VALUE, DENPA_WAKE_HOSTNAME=$HOSTNAME_VALUE, DRY_RUN=$DRY_RUN_VALUE)。"
 fi

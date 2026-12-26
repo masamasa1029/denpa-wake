@@ -3,6 +3,7 @@
 import { idleGraceMinutes, nextGapMinutes, type Reservation } from "./config.ts";
 import { countViewerConnections, getDenpaHealth, getNextReservation } from "./denpa.ts";
 import { readSettings } from "./settings.ts";
+import { isDenpaUpdateRunning } from "./denpa-update.ts";
 import {
   armWakeAlarm,
   clearWakeState,
@@ -26,6 +27,9 @@ export async function checkIdleForPoweroff(): Promise<{
   const state = readWakeState();
   if (!wasWokenByRtc(state)) {
     reasons.push("RTCで起きた回ではないので自動電源オフしない");
+  }
+  if (await isDenpaUpdateRunning()) {
+    reasons.push("denpaを更新中");
   }
   const health = await getDenpaHealth();
   if (health === null) {
