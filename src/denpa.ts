@@ -185,6 +185,26 @@ export function countViewerConnections(): number | null {
       .reverse()
       .join("")
       .toUpperCase();
+    // denpa-wake自身がdenpa APIへ張っている接続の送信元ポート。
+    // 自分のプロセスの接続表 (/proc/self/net/tcp{,6}) で、相手が
+    // 3000番の確立済み接続のローカルポートを集める。denpa側の
+    // 接続表では相手ポートとして同じ値が見えるので、Docker
+    // ブリッジ経由でも自分の接続だけを除外できる。
+    const ownConnectionPorts = new Set<string>();
+    for (const tableName of ["tcp", "tcp6"]) {
+      let table: string;
+      try {
+        table = readFileSync(`/proc/self/net/${tableName}`, "utf8");
+      } catch {
+        continue;
+      }
+      for (const line of table.split("\n").slice(1)) {
+        const columns = line.trim().split(/\s+/);
+        if (columns.length < 4 || columns[3] !== "01") continue;
+        if (!columns[2].endsWith(":0BB8")) continue;
+        ownConnectionPorts.add(columns[1].split(":")[1]);
+      }
+    }
     const seenNamespaces = new Set<string>();
     let count = 0;
     for (const entry of readdirSync("/proc")) {
@@ -219,8 +239,11 @@ export function countViewerConnections(): number | null {
           if (peerIp.endsWith(hostIpHex)) continue;
           // Dockerのポート転送を経由した接続は、denpaコンテナ内では
           // 相手がブリッジのゲートウェイ (172.16.0.0/12) に見える。
-          // denpa-wake自身のAPI接続もこれに当たるため除く。
-          // 代わりに、genkan等のリバースプロキシ経由の視聴は数えられない。
+          // denpa-wake自身のAPI接続もこれに当たるが、genkan等の
+          // リバースプロキシ経由の視聴も同じ範囲から来るため、
+          // ブリッジ範囲は全部除かず、自分の送信元ポートと一致する
+          // 接続だけ除く (2026-12-26 athlon-pc実測: genkanからは
+          // 172.18.0.2 の複数ポートで接続が見えた)。
           const peerIpv4Hex =
             peerIp.length === 8
               ? peerIp
@@ -230,7 +253,15 @@ export function countViewerConnections(): number | null {
           if (peerIpv4Hex !== null) {
             const firstOctet = Number.parseInt(peerIpv4Hex.slice(6, 8), 16);
             const secondOctet = Number.parseInt(peerIpv4Hex.slice(4, 6), 16);
-            if (firstOctet === 172 && secondOctet >= 16 && secondOctet <= 31) continue;
+            const peerPort = peerAddress.split(":")[1];
+            if (
+              firstOctet === 172 &&
+              secondOctet >= 16 &&
+              secondOctet <= 31 &&
+              ownConnectionPorts.has(peerPort)
+            ) {
+              continue;
+            }
           }
           count++;
         }
