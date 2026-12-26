@@ -31,7 +31,8 @@ export function renderPage(): string {
   body { font-family: sans-serif; margin: 2rem auto; max-width: 34rem; padding: 0 1rem; }
   .card { border: 1px solid #ccc; border-radius: 12px; padding: 1.2rem; }
   .badge { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 999px; background: ${dryRun ? "#ffe9a8" : "#c8f0c8"}; font-size: 0.85rem; }
-  button { font-size: 1.1rem; padding: 0.8rem 1.4rem; border-radius: 10px; border: 0; background: #2563eb; color: #fff; cursor: pointer; margin-right: 0.6rem; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+  button { font-size: 1.1rem; padding: 0.8rem 1.4rem; border-radius: 10px; border: 0; background: #2563eb; color: #fff; cursor: pointer; }
   button.secondary { background: #e0e7ff; color: #1e3a8a; font-size: 0.95rem; padding: 0.6rem 1rem; }
   button:disabled { background: #ddd; color: #999; cursor: not-allowed; }
   .muted { color: #666; font-size: 0.9rem; }
@@ -40,7 +41,7 @@ export function renderPage(): string {
 <body>
 <h1>denpa-wake <span class="badge">${modeBadge}</span></h1>
 <div class="card" id="status">読み込み中…</div>
-<p>
+<p class="buttons">
   <button id="arm" disabled>起動予約を仕込む</button>
   <button id="poweroff">電源オフ</button>
   <button id="disarm" class="secondary">起動予約を取り消す</button>
