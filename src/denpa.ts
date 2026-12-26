@@ -217,6 +217,21 @@ export function countViewerConnections(): number | null {
           // denpa-wake自身がdenpa APIを呼んだ接続は、相手が
           // denpaのホストIP (DENPA_BASE_URLのホスト) になるので除く。
           if (peerIp.endsWith(hostIpHex)) continue;
+          // Dockerのポート転送を経由した接続は、denpaコンテナ内では
+          // 相手がブリッジのゲートウェイ (172.16.0.0/12) に見える。
+          // denpa-wake自身のAPI接続もこれに当たるため除く。
+          // 代わりに、genkan等のリバースプロキシ経由の視聴は数えられない。
+          const peerIpv4Hex =
+            peerIp.length === 8
+              ? peerIp
+              : peerIp.length === 32 && peerIp.slice(16, 24) === "FFFF0000"
+                ? peerIp.slice(24)
+                : null;
+          if (peerIpv4Hex !== null) {
+            const firstOctet = Number.parseInt(peerIpv4Hex.slice(6, 8), 16);
+            const secondOctet = Number.parseInt(peerIpv4Hex.slice(4, 6), 16);
+            if (firstOctet === 172 && secondOctet >= 16 && secondOctet <= 31) continue;
+          }
           count++;
         }
       }
