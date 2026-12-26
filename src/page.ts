@@ -113,14 +113,19 @@ async function refresh() {
   }
   document.getElementById("disarm").disabled = !data.armed;
   const updateButton = document.getElementById("denpa-update");
+  const denpaUpdateRunning = data.denpaUpdate && data.denpaUpdate.state === "running";
   if (data.denpaVersion) {
-    html += data.denpaUpdateAvailableVersion
-      ? "<p>denpa: " + data.denpaVersion + " → " + data.denpaUpdateAvailableVersion +
-        " への更新があります</p>"
-      : "<p>denpa: " + data.denpaVersion + "（最新）</p>";
+    // 更新の途中で新しい版が起動すると health は先に最新版を返す。
+    // install.sh が終わるまでは「最新」と言わず更新中として出す。
+    html += denpaUpdateRunning
+      ? "<p>denpa: 更新中です（現在 " + data.denpaVersion + "）</p>"
+      : data.denpaUpdateAvailableVersion
+        ? "<p>denpa: " + data.denpaVersion + " → " + data.denpaUpdateAvailableVersion +
+          " への更新があります</p>"
+        : "<p>denpa: " + data.denpaVersion + "（最新）</p>";
   }
   if (data.denpaUpdate) {
-    if (data.denpaUpdate.state !== "idle" || !data.denpaUpdate.configured) {
+    if (!denpaUpdateRunning && (data.denpaUpdate.state !== "idle" || !data.denpaUpdate.configured)) {
       html += "<p>denpa更新: " + data.denpaUpdate.message + "</p>";
     }
     updateButton.disabled =
