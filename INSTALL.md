@@ -66,7 +66,16 @@ cat /sys/class/rtc/rtc0/wakealarm
 録画予約を入れたら画面を開いて「起動予約を仕込む」→「電源オフ」。
 あとは予約が尽きるまで連鎖する。取り消しは同じ画面の「起動予約を取り消す」。
 
-注意: 画面には認証が無い。LAN内からなら誰でも電源を切れる。
+注意: 画面には認証が無い。LAN内からなら誰でも電源を切ったり、
+denpaを更新したりできる。
+
+denpaの更新は画面の「denpaを更新」ボタンから行う。更新があるときだけ
+有効になり、現在版と更新先が表示される。録画・エンコード・視聴中、
+次の予約が60分以内のときは実行しない。実行ユーザーは `.env` の
+`DENPA_UPDATE_USER` (denpaを入れたユーザー。dockerグループに入っている
+こと) で、install.shが実行ユーザーを書く。空ならボタンは無効。
+既存の `.env` に無い場合は、install.shを再実行すると足される。
+詳しいログは `journalctl -u denpa-wake-denpa-update.service`。
 
 ## 更新
 
@@ -76,8 +85,8 @@ docker compose pull
 docker compose up -d
 ```
 
-compose.yml自体が変わったときだけ、導入時と同じcurlで取り直す
-（.envは上書きしない）。
+compose.yml自体が変わったときは、install.shを再実行するのが確実
+（compose.ymlを取り直し、.envは上書きせず、足りない項目だけ足す）。
 
 ## 戻し方
 

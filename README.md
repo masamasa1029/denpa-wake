@@ -3,7 +3,8 @@
 denpa (テレビ録画サーバー) の次の録画予約に合わせて、PCを電源オフ状態から
 RTCアラームで起こすための小さなWeb画面と仕組み。
 
-注意: Web画面には認証がありません。LAN内からなら誰でも電源を切れます。
+注意: Web画面には認証がありません。LAN内からなら誰でも電源を切ったり、
+denpaを更新したりできます。
 インターネットへ公開しないでください。
 
 対応OSはLinuxのみです（Ubuntuなどで確認）。RTCアラーム（`/dev/rtc0`・rtcwake）と
@@ -17,6 +18,13 @@ Windows/macOS上のDockerでも、ホストのRTCには届かないため使え�
 - RTCで起きた回だけ、録画・エンコード・視聴が無く、次の予約まで70分以上
   ある状態が15分続いたら、次の起動予約を仕込んで自動で電源を切る
 - 手動で起こした回は落とさない。毎朝のEPGチェックもしない
+- 画面からdenpa本体も更新できる。更新があるときだけボタンが有効になり、
+  現在版と更新先を表示する。録画・エンコード・視聴中、次の予約が60分以内の
+  ときは実行せず、更新中は電源オフも止める。実行は、既にマウントしてある
+  system busソケット経由でsystemdに一時unitを起動させ、ホスト上で
+  denpaを入れたユーザーとして公式install.shを流す形で、ホストに常駐や
+  unitファイルは増えない。詳しいログは
+  `journalctl -u denpa-wake-denpa-update.service`
 - denpaに繋がらないときは仮データへ逃げず、仕込みを拒否する
   (仮データは `MOCK_RESERVATION=1` の明示時のみ)
 
@@ -46,6 +54,8 @@ Dockerを使わず直接動かす場合はNode.js 22以降で `node src/server.t
 - `src/power.ts` … RTCアラーム・電源オフ・起動予約の記録
 - `src/watcher.ts` … 自動電源オフの見張り (5分ごとの判定)
 - `src/settings.ts` … Web画面から変えられる設定の保存
+- `src/denpa-update.ts` … denpa更新 (systemdの一時unitでinstall.shを実行)
+- `src/dbus.ts` … Node標準ライブラリだけのD-Busクライアント
 - `src/page.ts` … Web画面のHTML生成
 
 ## ライセンス
