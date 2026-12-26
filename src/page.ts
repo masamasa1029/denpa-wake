@@ -120,7 +120,9 @@ async function refresh() {
       : "<p>denpa: " + data.denpaVersion + "（最新）</p>";
   }
   if (data.denpaUpdate) {
-    html += "<p>denpa更新: " + data.denpaUpdate.message + "</p>";
+    if (data.denpaUpdate.state !== "idle" || !data.denpaUpdate.configured) {
+      html += "<p>denpa更新: " + data.denpaUpdate.message + "</p>";
+    }
     updateButton.disabled =
       data.dryRun ||
       !data.denpaUpdate.configured ||

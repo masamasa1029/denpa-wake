@@ -185,7 +185,19 @@ export async function getDenpaUpdateStatus(): Promise<DenpaUpdateStatus> {
       };
     }
     updateRunningInThisProcess = false;
-    if (lastStartedAtMs !== null && lastFinishedAtMs === null) {
+    if (lastStartedAtMs === null) {
+      // このプロセスで開始していない完了済み unit は、前回起動時や
+      // 前の更新の残り。今回の結果ではないので idle として扱う。
+      return {
+        configured,
+        state: "idle",
+        message: "更新は実行されていません",
+        startedAtMs: null,
+        finishedAtMs: null,
+        exitStatus: null,
+      };
+    }
+    if (lastFinishedAtMs === null) {
       lastFinishedAtMs = Date.now();
     }
     if (rawState.activeState === "failed" || rawState.result !== "success") {
