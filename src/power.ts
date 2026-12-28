@@ -171,3 +171,23 @@ export function armWakeAlarm(reservation: Reservation): WakeState {
   writeWakeState(state);
   return state;
 }
+
+/**
+ * 起動時に、仕込み済みの起動予約がまだ先なら仕込み直す。
+ * 仕込んだあとに手動で起動を挟むと、RTCアラームの起床有効化が
+ * 解除されて時刻だけ残る機種がある (2026-12-29 athlon-pc実測)。
+ * 起動のたびに仕込み直せば、そのあとどう電源を落としても起きる。
+ */
+export function rearmWakeAlarmOnStartup(): void {
+  const state = readWakeState();
+  if (state === null) return;
+  if (state.wakeAtMs <= Date.now() + 2 * 60 * 1000) return;
+  try {
+    armWakeAlarm(state.reservation);
+    console.log("起動時に起動予約を仕込み直した");
+  } catch (error) {
+    console.error(
+      `起動時の仕込み直しに失敗した: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}

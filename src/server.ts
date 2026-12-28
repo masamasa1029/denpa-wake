@@ -48,6 +48,7 @@ import {
   clearWakeState,
   poweroffHost,
   readWakeState,
+  rearmWakeAlarmOnStartup,
   setRtcAlarm,
   wasWokenByRtc,
 } from "./power.ts";
@@ -287,6 +288,9 @@ const server = createServer(async (request, response) => {
     });
   }
 });
+
+// 仕込み済みの起動予約がまだ先なら仕込み直す (手動起動を挟んでも起きるように)。
+rearmWakeAlarmOnStartup();
 
 server.listen(listenPort, "0.0.0.0", () => {
   console.log(
