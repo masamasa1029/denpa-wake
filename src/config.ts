@@ -35,6 +35,12 @@ export interface Reservation {
 export interface WakeState {
   reservation: Reservation;
   wakeAtMs: number;
+  /**
+   * 実際にRTCアラームへ入れた時刻。起床まで23時間を超える場合は
+   * 途中で一度起きて仕込み直すため、wakeAtMsより前になる。
+   * 古い記録には無いので、その場合はwakeAtMsと同じ扱い。
+   */
+  alarmAtMs?: number;
   armedAtMs: number;
   dryRun: boolean;
   /** 自動電源オフ条件が揃い始めた時刻。猶予の計測用。 */

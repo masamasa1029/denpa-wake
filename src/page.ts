@@ -109,7 +109,10 @@ async function refresh() {
   html += "<p class='muted'>取得元: " + (data.source === "denpa" ? "denpa実データ" : "仮データ") +
     (data.denpaError ? "（denpaに繋がらない: " + data.denpaError + "）" : "") + "</p>";
   if (data.armed) {
-    html += "<p>仕込み済み: " + data.armed.wakeText + " 起床予定</p>";
+    html += "<p>仕込み済み: " + data.armed.wakeText + " 起床予定" +
+      (data.armed.alarmAtMs < data.armed.wakeAtMs
+        ? "（まず" + data.armed.alarmText + "に起きて仕込み直します）"
+        : "") + "</p>";
   }
   document.getElementById("disarm").disabled = !data.armed;
   const updateButton = document.getElementById("denpa-update");

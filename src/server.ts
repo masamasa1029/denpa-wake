@@ -102,7 +102,13 @@ const server = createServer(async (request, response) => {
         armed:
           state === null
             ? null
-            : { wakeAtMs: state.wakeAtMs, wakeText: formatJst(state.wakeAtMs), dryRun: state.dryRun },
+            : {
+                wakeAtMs: state.wakeAtMs,
+                wakeText: formatJst(state.wakeAtMs),
+                alarmAtMs: state.alarmAtMs ?? state.wakeAtMs,
+                alarmText: formatJst(state.alarmAtMs ?? state.wakeAtMs),
+                dryRun: state.dryRun,
+              },
         wokenByRtc: wasWokenByRtc(state),
         settings: readSettings(),
         denpaVersion: health?.version ?? null,
@@ -126,6 +132,9 @@ const server = createServer(async (request, response) => {
       sendJson(response, 200, {
         message:
           `${formatJst(state.wakeAtMs)} に起きるよう起動予約を仕込みました` +
+          (state.alarmAtMs !== undefined && state.alarmAtMs < state.wakeAtMs
+            ? `（まず${formatJst(state.alarmAtMs)}に起きて仕込み直します）`
+            : "") +
           (dryRun ? "（dry-run）" : "") +
           `（取得元: ${source === "denpa" ? "denpa実データ" : "仮データ"}）`,
         wakeAtMs: state.wakeAtMs,
