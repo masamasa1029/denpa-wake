@@ -47,6 +47,7 @@ import {
   clearRtcAlarm,
   clearWakeState,
   poweroffHost,
+  readRtcWakealarmMs,
   readWakeState,
   rearmWakeAlarmOnStartup,
   setRtcAlarm,
@@ -108,6 +109,17 @@ const server = createServer(async (request, response) => {
                 wakeText: formatJst(state.wakeAtMs),
                 alarmAtMs: state.alarmAtMs ?? state.wakeAtMs,
                 alarmText: formatJst(state.alarmAtMs ?? state.wakeAtMs),
+                // 記録とRTC側の実アラームが合っているか。
+                // 起動を挟んで解除されると false になる (dry-run時は判定しない)。
+                rtcAlarmMatches: dryRun
+                  ? null
+                  : (() => {
+                      const rtcWakealarmMs = readRtcWakealarmMs();
+                      return (
+                        rtcWakealarmMs !== null &&
+                        Math.abs(rtcWakealarmMs - (state.alarmAtMs ?? state.wakeAtMs)) <= 2000
+                      );
+                    })(),
                 dryRun: state.dryRun,
               },
         wokenByRtc: wasWokenByRtc(state),

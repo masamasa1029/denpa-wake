@@ -96,6 +96,22 @@ export function setRtcAlarm(wakeAtMs: number): void {
   console.log(`RTCアラームを仕込んだ: ${formatJst(wakeAtMs)} 起床予定`);
 }
 
+/**
+ * 今RTCに有効なアラーム時刻 (UNIXミリ秒) を読む。
+ * 解除されている・読めないときは null。
+ * 記録 (state.json) だけでは、起動を挟んで解除されたことに気づけない。
+ */
+export function readRtcWakealarmMs(): number | null {
+  try {
+    const text = readFileSync("/sys/class/rtc/rtc0/wakealarm", "utf8").trim();
+    if (text === "") return null;
+    const seconds = Number(text);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
 /** RTCアラームを取り消す。dry-run時は記録だけ。 */
 export function clearRtcAlarm(): void {
   if (dryRun) {
