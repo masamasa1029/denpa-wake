@@ -110,10 +110,13 @@ const server = createServer(async (request, response) => {
                 alarmAtMs: state.alarmAtMs ?? state.wakeAtMs,
                 alarmText: formatJst(state.alarmAtMs ?? state.wakeAtMs),
                 // 記録とRTC側の実アラームが合っているか。
-                // 起動を挟んで解除されると false になる (dry-run時は判定しない)。
-                rtcAlarmMatches: dryRun
-                  ? null
-                  : (() => {
+                // 起動を挟んで解除されると false になる。
+                // dry-run時と、起床時刻を過ぎて役目を終えた記録は判定しない
+                // (RTCで起きた回はアラームが消費されていて当然のため)。
+                rtcAlarmMatches:
+                  dryRun || state.wakeAtMs <= Date.now()
+                    ? null
+                    : (() => {
                       const rtcWakealarmMs = readRtcWakealarmMs();
                       return (
                         rtcWakealarmMs !== null &&
