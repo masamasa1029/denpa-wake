@@ -200,6 +200,21 @@ export async function getDenpaUpdateStatus(): Promise<DenpaUpdateStatus> {
     if (lastFinishedAtMs === null) {
       lastFinishedAtMs = Date.now();
     }
+    // 成功の表示は10分で消す。失敗は気づけるよう再起動まで残す。
+    if (
+      rawState.activeState !== "failed" &&
+      rawState.result === "success" &&
+      Date.now() - lastFinishedAtMs > 10 * 60 * 1000
+    ) {
+      return {
+        configured,
+        state: "idle",
+        message: "更新は実行されていません",
+        startedAtMs: lastStartedAtMs,
+        finishedAtMs: lastFinishedAtMs,
+        exitStatus: rawState.exitStatus,
+      };
+    }
     if (rawState.activeState === "failed" || rawState.result !== "success") {
       return {
         configured,
