@@ -101,8 +101,10 @@ const server = createServer(async (request, response) => {
         recordingNames,
         encodingCount: health === null ? null : health.encoding,
         viewerCount: countViewerConnections(),
+        // 起床時刻を過ぎた記録は役目を終えているので、仕込み済みとして出さない。
+        // 記録自体はRTC起動判定と自動電源オフの連鎖のために残す。
         armed:
-          state === null
+          state === null || state.wakeAtMs <= Date.now()
             ? null
             : {
                 wakeAtMs: state.wakeAtMs,
@@ -111,12 +113,10 @@ const server = createServer(async (request, response) => {
                 alarmText: formatJst(state.alarmAtMs ?? state.wakeAtMs),
                 // 記録とRTC側の実アラームが合っているか。
                 // 起動を挟んで解除されると false になる。
-                // dry-run時と、起床時刻を過ぎて役目を終えた記録は判定しない
-                // (RTCで起きた回はアラームが消費されていて当然のため)。
-                rtcAlarmMatches:
-                  dryRun || state.wakeAtMs <= Date.now()
-                    ? null
-                    : (() => {
+                // dry-run時は判定しない。
+                rtcAlarmMatches: dryRun
+                  ? null
+                  : (() => {
                       const rtcWakealarmMs = readRtcWakealarmMs();
                       return (
                         rtcWakealarmMs !== null &&
