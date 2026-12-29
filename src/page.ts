@@ -198,7 +198,7 @@ document.getElementById("ignore-viewers").addEventListener("change", async (even
   refresh();
 });
 refresh();
-refreshTimer = setInterval(refresh, 30000);
+refreshTimer = setInterval(refresh, 5000);
 </script>
 </body>
 </html>`;
