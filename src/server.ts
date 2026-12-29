@@ -81,6 +81,8 @@ const server = createServer(async (request, response) => {
       const recordingNames =
         health !== null && health.recording > 0 ? await getRecordingProgramNames() : [];
       const state = readWakeState();
+      // 画面表示は記録ではなくRTC側の実アラームに合わせる。
+      const rtcWakealarmMs = dryRun ? null : readRtcWakealarmMs();
       sendJson(response, 200, {
         reservation:
           reservation === null
@@ -116,15 +118,15 @@ const server = createServer(async (request, response) => {
                 // dry-run時は判定しない。
                 rtcAlarmMatches: dryRun
                   ? null
-                  : (() => {
-                      const rtcWakealarmMs = readRtcWakealarmMs();
-                      return (
-                        rtcWakealarmMs !== null &&
-                        Math.abs(rtcWakealarmMs - (state.alarmAtMs ?? state.wakeAtMs)) <= 2000
-                      );
-                    })(),
+                  : rtcWakealarmMs !== null &&
+                    Math.abs(rtcWakealarmMs - (state.alarmAtMs ?? state.wakeAtMs)) <= 2000,
                 dryRun: state.dryRun,
               },
+        // RTC側に実際に入っている未来のアラーム。記録と無関係にそのまま出す。
+        rtcAlarm:
+          rtcWakealarmMs === null || rtcWakealarmMs <= Date.now()
+            ? null
+            : { wakeAtMs: rtcWakealarmMs, wakeText: formatJst(rtcWakealarmMs) },
         wokenByRtc: wasWokenByRtc(state),
         settings: readSettings(),
         denpaVersion: health?.version ?? null,

@@ -108,13 +108,19 @@ async function refresh() {
   html += "<p>状態: " + (activity.length > 0 ? activity.join(" / ") : "待機中") + "</p>";
   html += "<p class='muted'>取得元: " + (data.source === "denpa" ? "denpa実データ" : "仮データ") +
     (data.denpaError ? "（denpaに繋がらない: " + data.denpaError + "）" : "") + "</p>";
-  if (data.armed) {
-    html += "<p>仕込み済み: " + data.armed.wakeText + " 起床予定" +
-      (data.armed.rtcAlarmMatches === false
-        ? "（RTC側のアラームが合っていません。仕込み直してください）"
-        : "") + "</p>";
+  // 表示は記録ではなくRTC側の実アラームに合わせる。
+  if (data.armed && data.armed.rtcAlarmMatches !== false) {
+    html += "<p>仕込み済み: " + data.armed.wakeText + " 起床予定</p>";
+  } else if (data.armed) {
+    html += "<p>仕込み記録: " + data.armed.wakeText + " 起床予定" +
+      "（RTC側のアラームは" +
+      (data.rtcAlarm ? data.rtcAlarm.wakeText : "入っていません") +
+      "。仕込み直してください）</p>";
+  } else if (data.rtcAlarm) {
+    html += "<p>RTCアラーム: " + data.rtcAlarm.wakeText +
+      " 起床予定（仕込み記録はありません）</p>";
   }
-  document.getElementById("disarm").disabled = !data.armed;
+  document.getElementById("disarm").disabled = !data.armed && !data.rtcAlarm;
   const updateButton = document.getElementById("denpa-update");
   const denpaUpdateRunning = data.denpaUpdate && data.denpaUpdate.state === "running";
   if (data.denpaVersion) {
@@ -151,9 +157,11 @@ document.getElementById("arm").addEventListener("click", async () => {
 document.getElementById("poweroff").addEventListener("click", async () => {
   const statusResponse = await fetch("/api/status");
   const status = await statusResponse.json();
-  const warning = status.armed
-    ? status.armed.wakeText + " に起きる起動予約が仕込み済みです。電源を切りますか？"
-    : "起動予約が仕込まれていません。このまま電源を切ると次の予約に起きられません。切りますか？";
+  const warning = status.rtcAlarm
+    ? status.rtcAlarm.wakeText + " に起きるRTCアラームが入っています。電源を切りますか？"
+    : status.dryRun && status.armed
+      ? status.armed.wakeText + " に起きる起動予約が仕込み済みです。電源を切りますか？"
+      : "RTCアラームが入っていません。このまま電源を切ると次の予約に起きられません。切りますか？";
   if (!confirm(warning)) return;
   const response = await fetch("/api/poweroff", { method: "POST" });
   const data = await response.json();
