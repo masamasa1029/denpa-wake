@@ -56,8 +56,6 @@ export function wasWokenByRtc(state: WakeState | null): boolean {
   if (state === null) return false;
   const bootTimeMs = readBootTimeMs();
   if (bootTimeMs === null) return false;
-  // 途中で起きる回もRTC起動として扱い、自動電源オフの連鎖で
-  // 次のアラームを仕込み直せるようにする。
   const alarmAtMs = state.alarmAtMs ?? state.wakeAtMs;
   return (
     bootTimeMs >= alarmAtMs - 2 * 60 * 1000 &&
@@ -163,27 +161,14 @@ export function armWakeAlarm(reservation: Reservation): WakeState {
   if (wakeAtMs <= Date.now() + 2 * 60 * 1000) {
     throw new Error("予約開始が近すぎて、起動予約を仕込む意味がない");
   }
-  // RTCアラームは24時間より先だと1日ずれて効かない機種がある
-  // (2026-12-28 athlon-pc実測: 47時間先に仕込んだら起きなかった)。
-  // 起床まで23時間を超える場合は、23時間以内の刻みで途中に
-  // 一度起きるアラームを入れ、その起動で仕込み直す。
-  const nowMs = Date.now();
-  const maxAlarmSpanMs = 23 * 60 * 60 * 1000;
-  const segmentCount = Math.max(1, Math.ceil((wakeAtMs - nowMs) / maxAlarmSpanMs));
-  const alarmAtMs = nowMs + Math.floor((wakeAtMs - nowMs) / segmentCount);
   const state: WakeState = {
     reservation,
     wakeAtMs,
-    alarmAtMs,
-    armedAtMs: nowMs,
+    alarmAtMs: wakeAtMs,
+    armedAtMs: Date.now(),
     dryRun,
   };
-  if (alarmAtMs < wakeAtMs) {
-    console.log(
-      `起床まで23時間を超えるため、まず ${formatJst(alarmAtMs)} に起きて仕込み直す`,
-    );
-  }
-  setRtcAlarm(alarmAtMs);
+  setRtcAlarm(wakeAtMs);
   writeWakeState(state);
   return state;
 }

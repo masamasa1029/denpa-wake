@@ -36,9 +36,8 @@ export interface WakeState {
   reservation: Reservation;
   wakeAtMs: number;
   /**
-   * 実際にRTCアラームへ入れた時刻。起床まで23時間を超える場合は
-   * 途中で一度起きて仕込み直すため、wakeAtMsより前になる。
-   * 古い記録には無いので、その場合はwakeAtMsと同じ扱い。
+   * 実際にRTCアラームへ入れた時刻。今はwakeAtMsと同じ。
+   * 途中起床を入れていた頃の古い記録ではwakeAtMsより前の場合がある。
    */
   alarmAtMs?: number;
   armedAtMs: number;

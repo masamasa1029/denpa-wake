@@ -110,9 +110,6 @@ async function refresh() {
     (data.denpaError ? "（denpaに繋がらない: " + data.denpaError + "）" : "") + "</p>";
   if (data.armed) {
     html += "<p>仕込み済み: " + data.armed.wakeText + " 起床予定" +
-      (data.armed.alarmAtMs < data.armed.wakeAtMs
-        ? "（まず" + data.armed.alarmText + "に起きて仕込み直します）"
-        : "") +
       (data.armed.rtcAlarmMatches === false
         ? "（RTC側のアラームが合っていません。仕込み直してください）"
         : "") + "</p>";
